@@ -1,0 +1,74 @@
+name: PS3EyeDriver
+options:
+  bundleIdPrefix: io.github.kentwait
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "Apple Development"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEVELOPMENT_TEAM: ""
+targets:
+  PSEyeLib:
+    type: framework
+    platform: macOS
+    sources:
+      - path: src/ps3eye.cpp
+      - path: extension/pseye_capi.cpp
+    settings:
+      base:
+        PRODUCT_NAME: PSEyeLib
+        MACH_O_TYPE: staticlib
+        CLANG_CXX_LANGUAGE_STANDARD: "c++11"
+        SKIP_INSTALL: YES
+        HEADER_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/src $(PROJECT_DIR)/extension"
+    preBuildScripts:
+      - name: Prepare libusb headers
+        script: |
+          set -e
+          LIBUSB_INC="$(brew --prefix libusb)/include"
+          mkdir -p "$PROJECT_DIR/build/vendor/include/libusb-1.0"
+          cp "$LIBUSB_INC/libusb-1.0/libusb.h" "$PROJECT_DIR/build/vendor/include/libusb-1.0/"
+        basedOnDependencyAnalysis: false
+  PSEyeExtension:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: extension/Sources
+    dependencies:
+      - target: PSEyeLib
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kentwait.pseye.extension
+        PRODUCT_NAME: PSEyeExtension
+        INFOPLIST_FILE: extension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: extension/entitlements.plist
+        OTHER_LDFLAGS: "$(inherited) -lc++ -lusb-1.0"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/build/vendor/lib $(brew --prefix libusb)/lib"
+        HEADER_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/src $(PROJECT_DIR)/build/vendor/include/libusb-1.0"
+  PSEyeApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: app/PSEyeApp.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kentwait.pseye.app
+        PRODUCT_NAME: PSEyeApp
+        INFOPLIST_FILE: app/Info.plist
+        CODE_SIGN_ENTITLEMENTS: app/entitlements.plist
+    dependencies:
+      - target: PSEyeExtension
+        embed: true
+        codeSign: true
+schemes:
+  PS3EyeDriver:
+    build:
+      targets:
+        PSEyeApp: all
+    run:
+      config: Debug

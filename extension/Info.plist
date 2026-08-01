@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>PSEyeExtension</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.kentwait.pseye.extension</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>PSEyeExtension</string>
+	<key>CFBundlePackageType</key>
+	<string>SYSX</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>CMIOExtension</key>
+	<dict>
+		<key>CMIOExtensionMachServiceName</key>
+		<string>$(TeamIdentifierPrefix)io.github.kentwait.pseye.extension</string>
+	</dict>
+	<key>PSEyeDeviceUUID</key>
+	<string>ed80b598-5603-4ab8-a087-759760dcb3ab</string>
+	<key>PSEyeSourceUUID</key>
+	<string>9353b6a7-0132-4619-9fd0-47f8768eb214</string>
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>Enables the PS3 Eye camera to be used as a webcam by apps like QuickTime Player, FaceTime and OBS.</string>
+</dict>
+</plist>
