@@ -1,0 +1,77 @@
+PSEyeCam — PS3 Eye camera & microphone driver for macOS
+================================================================
+
+This project incorporates code and data from the following third-party
+sources. Their licenses and copyrights are acknowledged here.
+
+The project as a whole is licensed under the GNU General Public License,
+version 2 or (at your option) any later version — see LICENSE.
+
+------------------------------------------------------------------------
+1. PS3 Eye userspace library (src/ps3eye.cpp, src/ps3eye.h)
+------------------------------------------------------------------------
+Ported from: inspirit/PS3EYEDriver
+  https://github.com/inspirit/PS3EYEDriver
+Per that project's LICENSE:
+
+  "The license of the PS3EYEDriver is MIT (for newly-written code) and
+   GPLv2 for all code derived from the Linux Kernel Driver (ov534)
+   sources."
+
+  - New code (MIT): Copyright (c) 2013 Eugene Zatepyakin
+  - Kernel-derived code (GPL): the OV534/OV7720 protocol tables,
+    register arrays, and frame-rate tables (e.g. the `rate_0`/`rate_1`
+    tables in src/ps3eye.cpp), originally from the Linux kernel's
+    `ov534-ov7xxx` gspca driver.
+
+  Linux kernel driver original copyright:
+    Copyright (C) 2008 Antonio Ospite
+    Copyright (C) 2008 Jim Paris
+    Copyright (C) 2009 Jean-Francois Moine
+  SPDX-License-Identifier of the kernel source: GPL-2.0-or-later
+
+------------------------------------------------------------------------
+2. CLI PNG output (src/stb_image_write.h)
+------------------------------------------------------------------------
+stb_image_write v1.16 — public domain
+  https://github.com/nothings/stb
+  (Dual-licensed public domain / MIT-0; public domain terms used here.)
+
+------------------------------------------------------------------------
+3. CMIOExtension Swift sources (extension/Sources/)
+------------------------------------------------------------------------
+Written for this project, ARCHITECTURE MODELED ON (no code copied):
+  OBS Studio mac camera-extension (GPLv2, Sebastian Beckmann)
+  https://github.com/obsproject/obs-studio
+Attribution comments retained in the source headers.
+
+------------------------------------------------------------------------
+4. Classic DAL plugin (dal/, build/dal/ — abandoned, not shipped)
+------------------------------------------------------------------------
+Architecture modeled on (no code copied):
+  johnboiles/obs-mac-virtualcam (GPL-2.0)
+  https://github.com/johnboiles/obs-mac-virtualcam
+
+------------------------------------------------------------------------
+5. The MJPEG streaming server (server/) and app (server/main.swift)
+------------------------------------------------------------------------
+Original work, written for this project. No third-party code.
+
+------------------------------------------------------------------------
+6. libusb (linked dynamically)
+------------------------------------------------------------------------
+GNU Lesser General Public License v2.1 (LGPL-2.1)
+  https://github.com/libusb/libusb
+Installed via Homebrew; linked dynamically (libusb-1.0.dylib).
+
+------------------------------------------------------------------------
+Third-party reference material (reference/ directory)
+------------------------------------------------------------------------
+The reference/ directory contains copies of upstream source fetched for
+study only, NOT compiled into the project. Each subdir carries its
+upstream license text alongside the code:
+  - inspirit/PS3EYEDriver (`ps3eye.cpp/.h` + `ps3eye-UPSTREAM-LICENSE.txt`)
+    — MIT new code + GPLv2 kernel-derived
+  - johnboiles/obs-mac-virtualcam (`obs-dal/` + `COPYING-GPL2.txt`) — GPL-2.0
+  - OBS Studio mac-virtualcam (`obs-modern/` + `COPYING-GPL2.txt`) — GPLv2
+  - bensondaled/pseyepy (Apache-2.0, Python wrapper, reference only)

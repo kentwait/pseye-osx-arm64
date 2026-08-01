@@ -1,0 +1,106 @@
+# pseye-osx-arm64 — PS3 Eye driver for macOS (Apple Silicon)
+
+Userspace driver for the **PlayStation Eye** (SLEH-00330, USB `1415:2000`) —
+the PS3's 640×480@60 / 320×240@187 webcam and 4-channel microphone array —
+on modern macOS (13+ / M-series).
+
+## Status
+
+| Component | Status |
+|---|---|
+| Mic (4ch @ 16kHz) | ✅ Works out of the box via Apple's USB audio driver (no driver needed) |
+| Video capture library (`ps3eye.cpp` port, libusb) | ✅ 60 fps @ 640×480, 187 fps @ 320×240 |
+| **Menu-bar app + MJPEG server** (recommended) | ✅ **Working** — live stream at http://localhost:8765/stream |
+| CMIOExtension system extension | ⛔ Blocked for free Apple ID accounts (see below) |
+
+## The working driver: `PSEyeCam` (menu-bar app + MJPEG server)
+
+Apple's modern camera APIs (CMIOExtension) require either a paid Developer ID
+or are gated by `com.apple.cmio.registerassistantservice` (`allow-3p-plugins: 0`).
+For a personal driver on a free account, the practical approach is a small
+menu-bar app that captures the camera directly (libusb) and serves **MJPEG over
+HTTP on localhost** — works in browsers, VLC, OBS, and any app that can read a
+network stream. No signing identity, no entitlements, no TCC permission needed.
+
+### Build & run
+
+```sh
+./server/build.sh                      # builds build/cam/PSEyeCam.app (ad-hoc signed)
+cp -R build/cam/PSEyeCam.app ~/Applications/
+open ~/Applications/PSEyeCam.app       # 🅿️ menu-bar icon appears
+```
+
+### Use it
+
+- Open `http://localhost:8765/` in a browser — live preview page.
+- **OBS**: add a **Media Source** with URL `http://localhost:8765/stream`
+  (set "Use Hardware Decoding When Available" off if black).
+- **VLC**: Media → Open Network Stream → enter `http://localhost:8765/stream`
+  verbatim (or `mjpeg://http://localhost:8765/stream`); then press Play.
+  VLC is picky about the MRL — make sure you include the `/stream` suffix.
+- **QuickTime**: File → New Movie Recording → camera menu → capture device
+  won't list it (macOS only lists CMIO/AVFoundation cameras); use OBS/VLC instead.
+- Single frame: `http://localhost:8765/snapshot.jpg`.
+
+Menu-bar controls: capture mode (640×480@60 / 320×240@125), start/stop,
+open in browser. Port defaults to 8765 (override with
+`defaults write io.github.kentwait.pseye.cam port -int 9999`; mode with
+`defaults write io.github.kentwait.pseye.cam mode -int 1`).
+
+Stream pacing: the camera captures at its full rate (60/125 fps), but the
+HTTP stream is paced to a steady 30 fps, always pushing only the latest
+frame. MJPEG carries no timestamps — flooding every captured frame makes
+clients (browsers, VLC) build up an unbounded queue and lag behind real
+time. Pacing keeps latency bounded and playback smooth.
+
+## Development tools
+
+```sh
+./build/pseye list                          # enumerate cameras
+./build/pseye snap --count 3 --out out/     # capture PNG frames
+./build/pseye bench --width 320 --fps 187 --seconds 3   # measure fps
+swift tools/miccheck.swift 4                # per-channel mic levels
+```
+
+## Why not the classic "driver" approaches (research findings)
+
+1. **Classic DAL plugin** (`CMIOHardwarePlugIn`): deprecated since macOS 12.3;
+   on macOS 26 the system daemon `com.apple.cmio.registerassistantservice`
+   answers `allow-3p-plugins: 0` for any non-Apple process.
+2. **CMIOExtension system extension** (macOS 13+): the supported API, but
+   system extensions require a Developer ID team — Apple's tooling rejects
+   personal (free) teams: *"Personal development teams do not support the
+   System Extension capability."* Paid Developer ID ($99/yr) unblocks it; the
+   code in `extension/` + `app/` is ready for that path.
+3. **App-hosted CMIOExtension provider** (no system extension): registers
+   in-process, but the same `allow-3p-plugins: 0` gate hides it from other
+   processes.
+
+## Architecture
+
+```
+server/PSEyeServer.swift   capture thread + HTTP MJPEG server (Swift, Network.framework)
+server/main.swift          menu-bar app (NSStatusItem, no entitlements)
+extension/pseye_capi.{h,cpp}   C shim over the ps3eye library
+src/ps3eye.{h,cpp}         OV534+OV7720 protocol (ported from Linux ov534 driver)
+extension/Sources/*.swift  CMIOExtension provider (future paid-account path)
+app/                       container app for the system-extension path
+tools/                     grabber, mic checker, CMIO enumeration, probes
+reference/                 fetched reference sources (OpenCV, inspirit, OBS, etc.)
+```
+
+## Credits & licensing
+
+Licensed under the **GNU General Public License, version 2 or (at your
+option) any later version** (GPL-2.0-or-later) — see `LICENSE` for the full
+text and `NOTICE` for the complete attribution list.
+
+- Protocol: Linux kernel `ov534` gspca driver (**GPL-2.0-or-later**,
+  © Antonio Ospite, Jim Paris, Jean-Francois Moine), ported via
+  inspirit/PS3EYEDriver (**MIT** for new code, GPLv2 for kernel-derived
+  tables).
+- `src/stb_image_write.h`: public domain (stb).
+- Extension/DAL architecture modeled on OBS camera-extension and
+  obs-mac-virtualcam (**GPLv2**) — no code copied, attribution in headers.
+- This project's own code: **GPL-2.0-or-later** (the kernel-derived tables
+  require GPL; "or later" keeps GPL-3.0 use open).

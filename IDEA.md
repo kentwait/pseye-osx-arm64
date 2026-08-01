@@ -1,0 +1,1 @@
+I want to create a macos arm64 driver for the Playstation Eye released for the PS3. While this is an old abandoned hardware, I want to use it still because of its 4-channel mic and its webcam that shoots up to 120fps video albeit at low resolution.
