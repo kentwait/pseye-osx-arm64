@@ -1,0 +1,20 @@
+# Build artifacts (CMake, swiftc, xcodegen)
+build/
+*.o
+*.a
+*.dylib
+
+# Generated Xcode project (regenerate with: xcodegen generate)
+PS3EyeDriver.xcodeproj/
+
+# Compiled tool binaries and .app bundles under tools/
+tools/ProviderProbe
+tools/cmio_enum
+tools/*.app/
+tools/*/*.app/
+
+# Orphan camera test capture (not part of the source tree)
+image.png
+
+# macOS cruft
+.DS_Store
