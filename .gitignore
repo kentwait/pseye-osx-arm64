@@ -16,5 +16,8 @@ tools/*/*.app/
 # Orphan camera test capture (not part of the source tree)
 image.png
 
+# Raw (uncensored) conversation export — only the redacted copy is published
+chat/thread.md
+
 # macOS cruft
 .DS_Store
