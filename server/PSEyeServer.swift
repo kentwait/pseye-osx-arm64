@@ -59,6 +59,10 @@ final class PSEyeServer {
     private let networkQueue = DispatchQueue(label: "pseye.network", qos: .userInitiated)
     private var listener: NWListener?
     private var broadcastTimer: DispatchSourceTimer?
+    /// Tick interval for the paced broadcaster (1/capture rate, min 30 Hz).
+    /// Set in startCameraLocked(); fixed for a run's lifetime (restart()
+    /// recreates the timer with the new mode's rate).
+    private var broadcastTick: Double = 1.0 / 60.0
     /// Default output rate for stream clients (fps). 0 = capture rate
     /// (unthrottled — send every tick). The 30 fps cap is opt-in via
     /// /stream?outfps=30; browsers decode the camera rate fine, and the
@@ -209,17 +213,10 @@ final class PSEyeServer {
         if !firstFrameReady {
             report("start: no frame within 3s — camera stream not delivering")
             // The capture thread may still be blocked inside pseye_grab_rgb
-            // (250 ms grab timeout). Stop the thread FIRST, then tear down
-            // the camera — calling pseye_stop while the thread is inside
-            // libusb races libusb_cancel_transfer and aborts (SIGABRT).
-            stopRequested = true
-            if let t = captureThread {
-                let deadline = Date().addingTimeInterval(2.0)
-                while t.isExecuting && Date() < deadline {
-                    Thread.sleep(forTimeInterval: 0.05)
-                }
-                captureThread = nil
-            }
+            // (250 ms grab timeout). Join it FIRST, then tear down the
+            // camera — calling pseye_stop while the thread is inside libusb
+            // races libusb_cancel_transfer and aborts (SIGABRT).
+            joinCaptureThreadLocked()
             pseye_stop(cam)
             pseye_close(cam)
             camera = nil
@@ -229,9 +226,9 @@ final class PSEyeServer {
         // Paced broadcaster: tick at the capture rate; each client is
         // throttled to its own outputFPS (30 default, or capture rate).
         // (Capture may produce 60-125 fps; clients can't consume all of it.)
-        let tick = 1.0 / max(captureFPS, 30)
+        broadcastTick = 1.0 / max(captureFPS, 30)
         let timer = DispatchSource.makeTimerSource(queue: networkQueue)
-        timer.schedule(deadline: .now(), repeating: tick)
+        timer.schedule(deadline: .now(), repeating: broadcastTick)
         timer.setEventHandler { [weak self] in
             self?.broadcastLatest()
         }
@@ -273,16 +270,13 @@ final class PSEyeServer {
         }
     }
 
-    /// Stop the capture side only (thread join, camera close, timer cancel,
-    /// client drop) — the HTTP listener stays up. Caller holds stateLock.
-    private func stopCaptureLocked() {
-        // 1. Signal the capture thread to exit.
+    /// Signal the capture thread to stop and wait for it to exit (bounded
+    /// by the 250 ms grab timeout). MUST run before any pseye_stop /
+    /// pseye_close: tearing down libusb while the thread is inside a grab
+    /// races libusb_cancel_transfer and aborts (SIGABRT). Caller holds
+    /// stateLock.
+    private func joinCaptureThreadLocked() {
         stopRequested = true
-
-        // 2. Wait for the capture thread to finish its current grab (the
-        //    grab timeout is 250 ms) and exit. We MUST NOT call pseye_stop
-        //    while the capture thread is inside libusb — that races
-        //    libusb_cancel_transfer and aborts (SIGABRT). Join first.
         if let t = captureThread {
             let deadline = Date().addingTimeInterval(2.0)
             while t.isExecuting && Date() < deadline {
@@ -290,6 +284,16 @@ final class PSEyeServer {
             }
             captureThread = nil
         }
+    }
+
+    /// Stop the capture side only (thread join, camera close, timer cancel,
+    /// client drop) — the HTTP listener stays up. Caller holds stateLock.
+    private func stopCaptureLocked() {
+        // 1+2. Signal the capture thread to exit and join it (bounded by
+        //      the 250 ms grab timeout). We MUST NOT call pseye_stop while
+        //      the capture thread is inside libusb — that races
+        //      libusb_cancel_transfer and aborts (SIGABRT). Join first.
+        joinCaptureThreadLocked()
 
         // 3. Now it's safe to stop + close the camera.
         if let cam = camera {
@@ -375,7 +379,7 @@ final class PSEyeServer {
         guard let jpeg = jpeg else { return }
 
         let chunk = Self.mjpegChunk(jpeg: jpeg)
-        let tick = 1.0 / max(captureFPS, 30)
+        let tick = broadcastTick
 
         clientsLock.lock()
         var due: [NWConnection] = []
@@ -410,6 +414,44 @@ final class PSEyeServer {
         chunk.append(jpeg)
         chunk.append(Data("\r\n".utf8))
         return chunk
+    }
+
+    // MARK: - HTTP response building
+
+    /// Canonical reason phrase for the status codes this server emits.
+    private static func reasonPhrase(_ code: Int) -> String {
+        switch code {
+        case 200: return "OK"
+        case 404: return "Not Found"
+        case 503: return "Service Unavailable"
+        default: return "OK"
+        }
+    }
+
+    /// The cache/connection hardening headers applied to every response.
+    /// Built with explicit \r\n concatenation — never a multiline string
+    /// literal (Swift strips the final newline, corrupting the header
+    /// terminator).
+    private static func hardeningHeaders() -> String {
+        "Cache-Control: no-store\r\n"
+            + "Connection: close\r\n"
+            + "X-Content-Type-Options: nosniff\r\n"
+    }
+
+    /// Build a complete one-shot HTTP response (headers + body). The caller
+    /// sends it and cancels the connection in the send completion — never
+    /// cancel eagerly, or the reply is dropped before it flushes.
+    private static func makeOneShotResponse(code: Int, contentType: String, body: Data, extraHeaders: [String] = []) -> Data {
+        var resp = Data()
+        resp.append(Data("HTTP/1.1 \(code) \(reasonPhrase(code))\r\n".utf8))
+        resp.append(Data("Content-Type: \(contentType)\r\n".utf8))
+        resp.append(Data(hardeningHeaders().utf8))
+        for header in extraHeaders {
+            resp.append(Data("\(header)\r\n".utf8))
+        }
+        resp.append(Data("Content-Length: \(body.count)\r\n\r\n".utf8))
+        resp.append(body)
+        return resp
     }
 
     private func handleConnection(_ conn: NWConnection) {
@@ -823,7 +865,22 @@ final class PSEyeServer {
         let hasFrame = latestJPEG != nil
         let gen = generation
         frameLock.unlock()
-        let json = "{\"running\":\(isRunning),\"mode\":\"\(modeLabel)\",\"captureFPS\":\(capture),\"viewers\":\(viewerCount),\"hasFrame\":\(hasFrame),\"epoch\":\(epochNow),\"generation\":\(gen),\"w\":\(modeW),\"h\":\(modeH)}"
+        let payload: [String: Any] = [
+            "running": isRunning,
+            "mode": modeLabel,
+            "captureFPS": capture,
+            "viewers": viewerCount,
+            "hasFrame": hasFrame,
+            "epoch": epochNow,
+            "generation": gen,
+            "w": modeW,
+            "h": modeH,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else {
+            sendStatus(conn, code: 503, body: "status unavailable", contentType: "text/plain")
+            return
+        }
         sendStatus(conn, code: 200, body: json, contentType: "application/json")
     }
 
@@ -834,9 +891,7 @@ final class PSEyeServer {
         // stream). Build with explicit \r\n escapes instead.
         let header = "HTTP/1.1 200 OK\r\n"
             + "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n"
-            + "Cache-Control: no-store\r\n"
-            + "Connection: close\r\n"
-            + "X-Content-Type-Options: nosniff\r\n"
+            + Self.hardeningHeaders()
             + "\r\n"
         conn.send(content: Data(header.utf8), completion: .contentProcessed { _ in })
     }
@@ -869,15 +924,9 @@ final class PSEyeServer {
         df.dateFormat = "yyyyMMdd_HHmmss"
         df.locale = Locale(identifier: "en_US_POSIX")
         let fname = "\(df.string(from: Date()))_\(w)_\(fps).jpg"
-        var resp = Data()
-        resp.append(Data("HTTP/1.1 200 OK\r\n".utf8))
-        resp.append(Data("Content-Type: image/jpeg\r\n".utf8))
-        resp.append(Data("Content-Disposition: attachment; filename=\"\(fname)\"\r\n".utf8))
-        resp.append(Data("Cache-Control: no-store\r\n".utf8))
-        resp.append(Data("Connection: close\r\n".utf8))
-        resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
-        resp.append(Data("Content-Length: \(body.count)\r\n\r\n".utf8))
-        resp.append(body)
+        let resp = Self.makeOneShotResponse(
+            code: 200, contentType: "image/jpeg", body: body,
+            extraHeaders: ["Content-Disposition: attachment; filename=\"\(fname)\""])
         conn.send(content: resp, completion: .contentProcessed { _ in conn.cancel() })
     }
 
@@ -909,14 +958,7 @@ final class PSEyeServer {
     }
 
     private func sendStatus(_ conn: NWConnection, code: Int, body: String, contentType: String) {
-        var resp = Data()
-        resp.append(Data("HTTP/1.1 \(code) OK\r\n".utf8))
-        resp.append(Data("Content-Type: \(contentType)\r\n".utf8))
-        resp.append(Data("Cache-Control: no-store\r\n".utf8))
-        resp.append(Data("Connection: close\r\n".utf8))
-        resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
-        resp.append(Data("Content-Length: \(body.utf8.count)\r\n\r\n".utf8))
-        resp.append(Data(body.utf8))
+        let resp = Self.makeOneShotResponse(code: code, contentType: contentType, body: Data(body.utf8))
         // One-shot responses: close the connection after sending so browsers
         // can't reuse it for the next request (this server reads exactly one
         // request per connection; a reused connection would hang the request
