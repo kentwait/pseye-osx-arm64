@@ -438,13 +438,21 @@ final class PSEyeServer {
 
         // Parse output fps: outfps=30 (default) or outfps=capture
         var outputFPS: Double? = nil
+        var flipSnapshot = false
         for kv in query.components(separatedBy: "&") {
             let pair = kv.components(separatedBy: "=")
-            guard pair.count == 2, pair[0] == "outfps" else { continue }
-            if pair[1] == "capture" {
-                outputFPS = 0  // capture rate (unthrottled)
-            } else if let v = Double(pair[1]), v > 0 {
-                outputFPS = v
+            guard pair.count == 2 else { continue }
+            switch pair[0] {
+            case "outfps":
+                if pair[1] == "capture" {
+                    outputFPS = 0  // capture rate (unthrottled)
+                } else if let v = Double(pair[1]), v > 0 {
+                    outputFPS = v
+                }
+            case "flip":
+                flipSnapshot = (pair[1] == "1" || pair[1] == "true")
+            default:
+                break
             }
         }
 
@@ -475,7 +483,7 @@ final class PSEyeServer {
                 addClient(conn, outputFPS: outputFPS)
             }
         case "/snapshot.jpg", "/snapshot":
-            sendSnapshot(conn)
+            sendSnapshot(conn, flip: flipSnapshot)
         default:
             sendStatus(conn, code: 404, body: "Not Found", contentType: "text/plain")
             conn.cancel()
@@ -604,7 +612,7 @@ final class PSEyeServer {
             <div class="card">
               <h2>Actions</h2>
               <div class="row">
-                <a href="/snapshot.jpg" download><button type="button">📷 Snapshot</button></a>
+                <a id="snapLink" href="/snapshot.jpg" download><button type="button">📷 Snapshot</button></a>
                 <button type="button" id="copyStream">🔗 Copy stream URL</button>
               </div>
             </div>
@@ -679,6 +687,9 @@ final class PSEyeServer {
             stream.style.maxHeight = '';
           }
           stream.style.transform = flip ? 'scaleX(-1)' : '';
+          // Snapshot follows the Mirror toggle: ask the server for a flipped frame.
+          var snap = document.getElementById('snapLink');
+          if (snap) { snap.href = flip ? '/snapshot.jpg?flip=1' : '/snapshot.jpg'; }
         }
         document.getElementById('btnFill').addEventListener('click', function() {
           this.classList.toggle('on');
@@ -811,7 +822,7 @@ final class PSEyeServer {
         conn.send(content: Data(header.utf8), completion: .contentProcessed { _ in })
     }
 
-    private func sendSnapshot(_ conn: NWConnection) {
+    private func sendSnapshot(_ conn: NWConnection, flip: Bool = false) {
         frameLock.lock()
         let jpeg = latestJPEG
         frameLock.unlock()
@@ -819,6 +830,16 @@ final class PSEyeServer {
             sendStatus(conn, code: 503, body: "No frame yet", contentType: "text/plain")
             conn.cancel()
             return
+        }
+        // Mirror the frame horizontally if requested (matches the page's
+        // Mirror toggle). Decode once, draw flipped, re-encode.
+        var body = jpeg
+        if flip {
+            if let flipped = flippedJPEG(jpeg) {
+                body = flipped
+            } else {
+                report("snapshot flip failed; sending unflipped")
+            }
         }
         stateLock.lock()
         let w = mode.w
@@ -836,9 +857,36 @@ final class PSEyeServer {
         resp.append(Data("Cache-Control: no-store\r\n".utf8))
         resp.append(Data("Connection: close\r\n".utf8))
         resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
-        resp.append(Data("Content-Length: \(jpeg.count)\r\n\r\n".utf8))
-        resp.append(jpeg)
+        resp.append(Data("Content-Length: \(body.count)\r\n\r\n".utf8))
+        resp.append(body)
         conn.send(content: resp, completion: .contentProcessed { _ in conn.cancel() })
+    }
+
+    /// Horizontally mirror a JPEG by decoding, flipping, and re-encoding.
+    func flippedJPEG(_ jpeg: Data) -> Data? {
+        guard let src = CGImageSourceCreateWithData(jpeg as CFData, nil),
+              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            return nil
+        }
+        let w = img.width, h = img.height
+        guard let ctx = CGContext(data: nil, width: w, height: h,
+                                  bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: img.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
+        // Flip horizontally: translate then negative-scale on X.
+        ctx.translateBy(x: CGFloat(w), y: 0)
+        ctx.scaleBy(x: -1, y: 1)
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let flipped = ctx.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(dest, flipped, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return out as Data
     }
 
     private func sendStatus(_ conn: NWConnection, code: Int, body: String, contentType: String) {
