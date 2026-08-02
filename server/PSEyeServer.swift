@@ -520,11 +520,13 @@ final class PSEyeServer {
           .switchrow { display:flex; align-items:center; gap:.8rem; }
           .switchlabel { font-size:.85rem; color:#8b949e; }
           .viewtoggles { margin-left:auto; display:flex; gap:.5rem; }
-          .togglebtn { background:#21262d; color:#9ca3af; border:1px solid #374151; border-radius:.4rem;
-                       padding:.3rem .65rem; font-size:1.05rem; line-height:1; cursor:pointer;
+          .togglebtn { background:#21262d; color:#9ca3af; border:1px solid #374151; border-radius:.5rem;
+                       width:2.1rem; height:2.1rem; padding:0; display:inline-flex; align-items:center;
+                       justify-content:center; font-size:1.1rem; line-height:1; cursor:pointer;
                        transition:background .15s,color .15s; }
           .togglebtn:hover { border-color:#58a6ff; }
           .togglebtn.on { background:#1f6feb; color:#fff; border-color:#388bfd; }
+          .togglebtn .glyph { display:block; line-height:1; }
           .switch { position:relative; display:inline-block; width:44px; height:24px; flex:0 0 auto; }
           .switch input { opacity:0; width:0; height:0; }
           .slider { position:absolute; cursor:pointer; inset:0; background:#30363d;
@@ -539,8 +541,8 @@ final class PSEyeServer {
           <h1>
             <span style="display:flex;align-items:center;gap:.5rem">🅿️ PS3 Eye Camera <span class="badge" id="statusBadge">connecting…</span></span>
             <span class="viewtoggles">
-              <button type="button" id="btnFill" class="togglebtn" title="Fill the frame (stretch to stage)" aria-label="Fill the frame">⛶</button>
-              <button type="button" id="btnFlip" class="togglebtn" title="Mirror (flip horizontally)" aria-label="Mirror">⬌</button>
+              <button type="button" id="btnFill" class="togglebtn" title="Fill the frame (stretch to stage)" aria-label="Fill the frame"><span class="glyph">⛶</span></button>
+              <button type="button" id="btnFlip" class="togglebtn" title="Mirror (flip horizontally)" aria-label="Mirror"><span class="glyph flip">⬌</span></button>
             </span>
           </h1>
           <div class="stage">
