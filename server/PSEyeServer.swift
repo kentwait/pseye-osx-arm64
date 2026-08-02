@@ -519,6 +519,11 @@ final class PSEyeServer {
           .links a { color:#58a6ff; }
           .switchrow { display:flex; align-items:center; gap:.8rem; }
           .switchlabel { font-size:.85rem; color:#8b949e; }
+          .viewtoggles { margin-left:auto; display:flex; gap:.5rem; }
+          .togglebtn { background:#21262d; color:#9ca3af; border:1px solid #374151; border-radius:.4rem;
+                       padding:.3rem .7rem; font-size:.8rem; cursor:pointer; transition:background .15s,color .15s; }
+          .togglebtn:hover { border-color:#58a6ff; }
+          .togglebtn.on { background:#1f6feb; color:#fff; border-color:#388bfd; }
           .switch { position:relative; display:inline-block; width:44px; height:24px; flex:0 0 auto; }
           .switch input { opacity:0; width:0; height:0; }
           .slider { position:absolute; cursor:pointer; inset:0; background:#30363d;
@@ -530,7 +535,13 @@ final class PSEyeServer {
         </style></head>
         <body>
         <div class="wrap">
-          <h1>🅿️ PS3 Eye Camera <span class="badge" id="statusBadge">connecting…</span></h1>
+          <h1>
+            <span style="display:flex;align-items:center;gap:.5rem">🅿️ PS3 Eye Camera <span class="badge" id="statusBadge">connecting…</span></span>
+            <span class="viewtoggles">
+              <button type="button" id="btnFill" class="togglebtn">Fill</button>
+              <button type="button" id="btnFlip" class="togglebtn">Mirror</button>
+            </span>
+          </h1>
           <div class="stage">
             <img id="stream" src="/stream?outfps=capture" alt="live stream">
             <div class="ph" id="ph">Reconnecting…</div>
@@ -605,6 +616,35 @@ final class PSEyeServer {
           // status; armStream() from refresh() will bring it back.
           showReconnecting();
         };
+
+        // View toggles: Fill stretches the stream to the stage (the original
+        // behavior); Mirror flips it horizontally. Both default off.
+        function applyView() {
+          var fill = document.getElementById('btnFill').classList.contains('on');
+          var flip = document.getElementById('btnFlip').classList.contains('on');
+          if (fill) {
+            stream.style.width = '100%';
+            stream.style.height = '100%';
+            stream.style.objectFit = 'contain';
+            stream.style.maxWidth = 'none';
+            stream.style.maxHeight = 'none';
+          } else {
+            stream.style.width = '';
+            stream.style.height = '';
+            stream.style.objectFit = '';
+            stream.style.maxWidth = '';
+            stream.style.maxHeight = '';
+          }
+          stream.style.transform = flip ? 'scaleX(-1)' : '';
+        }
+        document.getElementById('btnFill').addEventListener('click', function() {
+          this.classList.toggle('on');
+          applyView();
+        });
+        document.getElementById('btnFlip').addEventListener('click', function() {
+          this.classList.toggle('on');
+          applyView();
+        });
 
         function setFps(v) {
           currentFPS = v;
