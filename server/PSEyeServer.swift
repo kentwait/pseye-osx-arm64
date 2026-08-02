@@ -80,7 +80,13 @@ final class PSEyeServer {
         let conn: NWConnection
         /// 0 = capture rate (unthrottled); otherwise max output fps.
         var outputFPS: Double
-        var lastSentAt = Date.distantPast
+        /// Token bucket: fraction of a frame accumulated. Each broadcast
+        /// tick adds tickDuration * outputFPS; when >= 1.0 a frame is sent
+        /// and 1.0 is subtracted. Self-correcting — no timer-jitter drift
+        /// (the old `now - lastSentAt >= interval` check fell behind when
+        /// the 60 Hz tick grid misaligned with the 33.3 ms deadline,
+        /// delivering ~23 fps instead of 30).
+        var bucket: Double
     }
     private var clients: [StreamClient] = []
     private let clientsLock = NSLock()
@@ -284,16 +290,23 @@ final class PSEyeServer {
         guard let jpeg = jpeg else { return }
 
         let chunk = Self.mjpegChunk(jpeg: jpeg)
-        let now = Date()
+        let tick = 1.0 / max(captureFPS, 30)
 
         clientsLock.lock()
         var due: [NWConnection] = []
         for i in clients.indices {
-            let client = clients[i]
-            // 0 = capture rate (send every tick); otherwise throttle to fps.
-            let interval = client.outputFPS > 0 ? 1.0 / client.outputFPS : 0
-            if now.timeIntervalSince(client.lastSentAt) >= interval {
-                clients[i].lastSentAt = now
+            var client = clients[i]
+            // 0 = capture rate (send every tick); otherwise token bucket.
+            if client.outputFPS > 0 {
+                client.bucket += tick * client.outputFPS
+                if client.bucket >= 1.0 {
+                    client.bucket -= 1.0
+                    clients[i].bucket = client.bucket
+                    due.append(client.conn)
+                } else {
+                    clients[i].bucket = client.bucket
+                }
+            } else {
                 due.append(client.conn)
             }
         }
@@ -380,6 +393,8 @@ final class PSEyeServer {
         switch path {
         case "/", "/index.html":
             sendHTML(conn)
+        case "/status.json":
+            sendStatusJSON(conn)
         case "/stream":
             if wantsHTML {
                 // Browser navigation: serve the viewer page, whose <img>
@@ -401,31 +416,123 @@ final class PSEyeServer {
 
     private func sendHTML(_ conn: NWConnection) {
         let html = """
-        <!DOCTYPE html><html><head><meta charset="utf-8"><title>PS3 Eye</title></head>
-        <body style="font-family:-apple-system,sans-serif;background:#111;color:#eee;padding:2rem">
-        <h1>🅿️ PS3 Eye Camera</h1>
-        <p><img id="stream" src="/stream?outfps=30" style="max-width:100%;border:1px solid #444;border-radius:8px" alt="live stream"></p>
-        <p>Output rate:
-          <select id="fps" onchange="setFps(this.value)">
-            <option value="30">30 fps (default)</option>
-            <option value="capture">Capture fps (no pacing)</option>
-          </select>
-          <span style="color:#888;font-size:0.9em">Capture fps pushes every frame the camera produces; 30 fps is smoother for browsers.</span>
-        </p>
-        <p>Stream: <code><a href="/stream" style="color:#6cf">/stream</a></code> ·
-           Snapshot: <code><a href="/snapshot.jpg" style="color:#6cf">/snapshot.jpg</a></code></p>
-        <p style="color:#888;font-size:0.9em">Use the <code>/stream</code> URL in OBS (Media Source),
-        VLC (Open Network Stream), or any browser tab. Direct stream URLs:
-        <code>/stream?outfps=30</code> or <code>/stream?outfps=capture</code>.</p>
+        <!DOCTYPE html><html><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>PS3 Eye Camera</title>
+        <style>
+          :root { color-scheme: dark; }
+          * { box-sizing: border-box; }
+          body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+                 background:#0d1117; color:#e6edf3; padding:1.5rem; }
+          .wrap { max-width:880px; margin:0 auto; }
+          h1 { font-size:1.4rem; margin:0 0 1rem; display:flex; align-items:center; gap:.5rem; }
+          .badge { font-size:.75rem; padding:.15rem .6rem; border-radius:999px; background:#1f2937;
+                   color:#9ca3af; border:1px solid #374151; }
+          .badge.live { background:#065f46; color:#6ee7b7; border-color:#059669; }
+          .stage { background:#000; border:1px solid #30363d; border-radius:.75rem; overflow:hidden;
+                   aspect-ratio:4/3; display:flex; align-items:center; justify-content:center; }
+          .stage img { width:100%; height:100%; object-fit:contain; display:block; }
+          .controls { display:flex; gap:1rem; flex-wrap:wrap; margin-top:1rem; }
+          .card { background:#161b22; border:1px solid #30363d; border-radius:.6rem; padding:1rem; flex:1; min-width:240px; }
+          .card h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:#8b949e; margin:0 0 .75rem; }
+          .stat { font-size:1.05rem; }
+          .stat small { color:#8b949e; font-size:.8rem; }
+          select, button { background:#21262d; color:#e6edf3; border:1px solid #30363d; border-radius:.4rem;
+                           padding:.45rem .75rem; font-size:.95rem; }
+          button:hover, select:hover { border-color:#58a6ff; }
+          .row { display:flex; gap:.75rem; flex-wrap:wrap; }
+          .row .stat { flex:1; min-width:120px; }
+          .links { margin-top:1rem; font-size:.85rem; color:#8b949e; }
+          .links code { background:#21262d; padding:.1rem .4rem; border-radius:.3rem; color:#e6edf3; }
+          .links a { color:#58a6ff; }
+        </style></head>
+        <body>
+        <div class="wrap">
+          <h1>🅿️ PS3 Eye Camera <span class="badge" id="statusBadge">connecting…</span></h1>
+          <div class="stage"><img id="stream" src="/stream?outfps=30" alt="live stream"></div>
+          <div class="controls">
+            <div class="card">
+              <h2>Output rate</h2>
+              <select id="fps" onchange="setFps(this.value)">
+                <option value="30">30 fps (default)</option>
+                <option value="capture">Capture fps (no pacing)</option>
+              </select>
+              <p style="margin:.6rem 0 0;font-size:.8rem;color:#8b949e">30 fps is smoothest for browsers; capture pushes every frame the camera produces.</p>
+            </div>
+            <div class="card">
+              <h2>Camera</h2>
+              <div class="row">
+                <div class="stat"><small>Mode</small><br><span id="statMode">—</span></div>
+                <div class="stat"><small>Capture</small><br><span id="statCapture">—</span></div>
+                <div class="stat"><small>Viewers</small><br><span id="statViewers">—</span></div>
+              </div>
+            </div>
+            <div class="card">
+              <h2>Actions</h2>
+              <div class="row">
+                <a href="/snapshot.jpg" download="ps3eye.jpg"><button type="button">📷 Snapshot</button></a>
+                <button type="button" id="copyStream">🔗 Copy stream URL</button>
+              </div>
+            </div>
+          </div>
+          <div class="links">
+            Use <code>/stream</code> in OBS (Media Source) or VLC (Open Network Stream). Direct URLs:
+            <code>/stream?outfps=30</code>, <code>/stream?outfps=capture</code>.
+          </div>
+        </div>
         <script>
         function setFps(v) {
           var img = document.getElementById('stream');
           img.src = '/stream?outfps=' + v;
+          document.getElementById('statusBadge').textContent = 'switching…';
         }
+        function copyStream() {
+          var url = 'http://' + location.host + '/stream';
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function() {
+              document.getElementById('statusBadge').textContent = 'copied ✓';
+              setTimeout(refresh, 1200);
+            });
+          } else {
+            document.getElementById('statusBadge').textContent = url;
+          }
+        }
+        function refresh() {
+          fetch('/status.json').then(function(r) { return r.json(); }).then(function(s) {
+            document.getElementById('statMode').textContent = s.mode;
+            document.getElementById('statCapture').textContent = s.captureFPS + ' fps';
+            document.getElementById('statViewers').textContent = String(s.viewers);
+            var badge = document.getElementById('statusBadge');
+            if (s.running) { badge.textContent = 'LIVE'; badge.className = 'badge live'; }
+            else { badge.textContent = 'stopped'; badge.className = 'badge'; }
+          }).catch(function() {
+            var badge = document.getElementById('statusBadge');
+            badge.textContent = 'offline'; badge.className = 'badge';
+          });
+        }
+        document.getElementById('copyStream').addEventListener('click', copyStream);
+        refresh();
+        setInterval(refresh, 2000);
         </script>
         </body></html>
         """
         sendStatus(conn, code: 200, body: html, contentType: "text/html; charset=utf-8")
+    }
+
+    private func sendStatusJSON(_ conn: NWConnection) {
+        stateLock.lock()
+        let modeLabel = mode.label
+        let capture = captureFPS
+        let isRunning = running
+        stateLock.unlock()
+        clientsLock.lock()
+        let viewerCount = clients.count
+        clientsLock.unlock()
+        frameLock.lock()
+        let hasFrame = latestJPEG != nil
+        frameLock.unlock()
+        let json = "{\"running\":\(isRunning),\"mode\":\"\(modeLabel)\",\"captureFPS\":\(capture),\"viewers\":\(viewerCount),\"hasFrame\":\(hasFrame)}"
+        sendStatus(conn, code: 200, body: json, contentType: "application/json")
     }
 
     private func sendMJPEGHeader(_ conn: NWConnection) {
@@ -474,7 +581,9 @@ final class PSEyeServer {
 
     private func addClient(_ conn: NWConnection, outputFPS: Double?) {
         clientsLock.lock()
-        clients.append(StreamClient(conn: conn, outputFPS: outputFPS ?? Self.defaultOutputFPS))
+        // Start with a full bucket so the first frame goes out on the first
+        // tick (the client shouldn't wait a full interval for its first frame).
+        clients.append(StreamClient(conn: conn, outputFPS: outputFPS ?? Self.defaultOutputFPS, bucket: 1.0))
         clientsLock.unlock()
     }
 
