@@ -374,7 +374,6 @@ final class PSEyeServer {
     private func broadcastLatest() {
         frameLock.lock()
         let jpeg = latestJPEG
-        let gen = generation
         frameLock.unlock()
         guard let jpeg = jpeg else { return }
 
@@ -467,7 +466,7 @@ final class PSEyeServer {
     private func receiveRequest(on conn: NWConnection, buffer: Data) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             guard let self = self else { return }
-            if let error = error {
+            if error != nil {
                 self.dropClient(conn)
                 return
             }

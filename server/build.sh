@@ -37,6 +37,11 @@ cp "$LIBUSB_LIB/libusb-1.0.dylib" "$APP/Contents/MacOS/"
 install_name_tool -change "$LIBUSB_LIB/libusb-1.0.dylib" @rpath/libusb-1.0.dylib "$BIN" 2>/dev/null || true
 install_name_tool -id @rpath/libusb-1.0.dylib "$APP/Contents/MacOS/libusb-1.0.dylib" 2>/dev/null || true
 
+# Re-sign the bundled dylib: install_name_tool invalidated its original
+# (Homebrew) signature, so codesign --verify --deep would report the bundle
+# as "code or signature have been modified" on this subcomponent.
+codesign --force --sign - "$APP/Contents/MacOS/libusb-1.0.dylib"
+
 cp "$ROOT/server/Info.plist" "$APP/Contents/Info.plist"
 
 echo "==> Ad-hoc signing"
