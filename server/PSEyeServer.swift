@@ -489,14 +489,13 @@ final class PSEyeServer {
             <div class="card">
               <h2>Output rate</h2>
               <div class="switchrow">
-                <span class="switchlabel" id="fpsLabel">Capture fps</span>
+                <span class="switchlabel" id="fpsLabel">Turn on FPS cap</span>
                 <label class="switch">
                   <input type="checkbox" id="fpsCap" onchange="setFps(this.checked ? '30' : 'capture')">
                   <span class="slider"></span>
                 </label>
-                <span class="switchlabel">30 fps cap</span>
               </div>
-              <p style="margin:.6rem 0 0;font-size:.8rem;color:#8b949e">Capture fps pushes every frame the camera produces; the 30 fps cap is for clients that can't keep up (slow decoders, VLC).</p>
+              <p style="margin:.6rem 0 0;font-size:.8rem;color:#8b949e">By default the stream runs at the camera's full capture rate. Turning on the cap limits output to 30 fps — useful for clients that can't keep up (slow decoders, VLC).</p>
             </div>
             <div class="card">
               <h2>Camera</h2>
@@ -522,7 +521,6 @@ final class PSEyeServer {
         function setFps(v) {
           var img = document.getElementById('stream');
           img.src = '/stream?outfps=' + v;
-          document.getElementById('fpsLabel').textContent = (v === '30') ? '30 fps cap' : 'Capture fps';
           document.getElementById('statusBadge').textContent = 'switching…';
         }
         function copyStream() {
