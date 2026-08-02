@@ -485,8 +485,10 @@ final class PSEyeServer {
         case "/snapshot.jpg", "/snapshot":
             sendSnapshot(conn, flip: flipSnapshot)
         default:
+            // sendStatus() itself cancels the connection after the response
+            // is sent — do NOT cancel here too, or the connection dies
+            // before the 404 body flushes (empty reply).
             sendStatus(conn, code: 404, body: "Not Found", contentType: "text/plain")
-            conn.cancel()
         }
     }
 
@@ -827,8 +829,8 @@ final class PSEyeServer {
         let jpeg = latestJPEG
         frameLock.unlock()
         guard let jpeg = jpeg else {
+            // sendStatus() cancels the connection itself — no extra cancel here.
             sendStatus(conn, code: 503, body: "No frame yet", contentType: "text/plain")
-            conn.cancel()
             return
         }
         // Mirror the frame horizontally if requested (matches the page's
