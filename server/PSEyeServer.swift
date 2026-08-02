@@ -448,6 +448,7 @@ final class PSEyeServer {
         var resp = Data()
         resp.append(Data("HTTP/1.1 \(code) OK\r\n".utf8))
         resp.append(Data("Content-Type: \(contentType)\r\n".utf8))
+        resp.append(Data("Cache-Control: no-store\r\n".utf8))
         resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
         resp.append(Data("Content-Length: \(body.utf8.count)\r\n\r\n".utf8))
         resp.append(Data(body.utf8))
