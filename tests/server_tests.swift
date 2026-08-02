@@ -529,10 +529,18 @@ func testRestartFailure() {
         check("status.json after failed restart", false)
     }
 
-    // Recovery: camera re-plugged, start works again.
+    // Recovery: camera re-plugged, start works again. The listener from the
+    // failed restart must be REUSED (no "Address already in use" second bind).
     test_set_open_succeeds(1)
     let second = server.start()
     check("start() works after re-plug", second == true)
+    Thread.sleep(forTimeInterval: 0.3)
+    if let r = httpGet(testPort, path: "/status.json"),
+       let json = try? JSONSerialization.jsonObject(with: r.body) as? [String: Any] {
+        check("server serving again after re-plug (listener reused)", r.status == 200 && (json["running"] as? Bool == true))
+    } else {
+        check("server serving again after re-plug", false)
+    }
     if server.running { server.stop() }
     Thread.sleep(forTimeInterval: 0.3)
 }

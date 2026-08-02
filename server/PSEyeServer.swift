@@ -242,6 +242,11 @@ final class PSEyeServer {
 
     /// Create + start the HTTP listener. Caller holds stateLock.
     private func startListenerLocked() -> Bool {
+        // A listener from a failed restart() is deliberately kept alive (so
+        // /status.json keeps answering "stopped" instead of connection-refused).
+        // Reuse it — creating a second listener on the same port fails with
+        // "Address already in use" and leaks the original.
+        if listener != nil { return true }
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
