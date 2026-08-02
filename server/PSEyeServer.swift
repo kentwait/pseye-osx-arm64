@@ -526,7 +526,6 @@ final class PSEyeServer {
                        transition:background .15s,color .15s; }
           .togglebtn:hover { border-color:#58a6ff; }
           .togglebtn.on { background:#1f6feb; color:#fff; border-color:#388bfd; }
-          .togglebtn.on.stats { background:#4b5563; color:#fff; border-color:#6b7280; }
           .togglebtn .glyph { display:block; line-height:1; }
           .togglebtn .glyph.fill { transform:translate(1px,-1px); }
           .togglebtn .glyph.flip { transform:translateY(-1px); }
@@ -555,7 +554,7 @@ final class PSEyeServer {
             <span class="viewtoggles">
               <button type="button" id="btnFill" class="togglebtn" title="Fill the frame (stretch to stage)" aria-label="Fill the frame"><span class="glyph fill">⛶</span></button>
               <button type="button" id="btnFlip" class="togglebtn" title="Mirror (flip horizontally)" aria-label="Mirror"><span class="glyph flip">⬌</span></button>
-              <button type="button" id="btnStats" class="togglebtn stats" title="Stats for nerds" aria-label="Stats for nerds"><span class="glyph stats">≣</span></button>
+              <button type="button" id="btnStats" class="togglebtn" title="Stats for nerds" aria-label="Stats for nerds"><span class="glyph stats">%</span></button>
             </span>
           </h1>
           <div class="stage">
