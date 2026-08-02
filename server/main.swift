@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // SIGTERMs it mid-stream (killed the server while VLC was connected).
         // Disable it explicitly.
         ProcessInfo.processInfo.disableAutomaticTermination("PS3 Eye is streaming")
+        installSignalHandlers()
 
         // Load prefs
         if let raw = UserDefaults.standard.object(forKey: "mode") as? Int,
@@ -79,6 +80,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Auto-start
         _ = server.start()
         updateStatus()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Quit path (menu → Quit, Cmd+Q, system shutdown): stop the camera
+        // so the sensor stops streaming and the LED turns off. Without this
+        // the process exits while the camera is still streaming and the
+        // firmware never receives the stop command (LED stays lit, sensor
+        // keeps grabbing until the USB device is reset).
+        stopServerIfRunning()
+    }
+
+    /// Stop the server if it's running (used by both the AppKit quit path
+    /// and the SIGTERM/SIGINT handlers).
+    private func stopServerIfRunning() {
+        if server.running {
+            server.stop()
+            updateStatus()
+        }
+    }
+
+    /// Retained DispatchSources for the signal handlers — a local DispatchSource
+    /// is deallocated (and its handler cancelled) when it goes out of scope,
+    /// which would silently disable the handler. Must be a stored property.
+    private var signalSources: [DispatchSourceSignal] = []
+
+    /// Route SIGTERM/SIGINT to a graceful stop. The default SIGTERM action
+    /// kills the process immediately (bypassing applicationWillTerminate),
+    /// which is exactly the LED-left-on bug — `kill`/`pkill`/logout would
+    /// tear the process down without pseye_stop. A DispatchSource lets us
+    /// intercept the signal on the main queue and stop cleanly.
+    private func installSignalHandlers() {
+        func install(_ sig: Int32) {
+            signal(sig, SIG_IGN) // suppress default action; DispatchSource owns it
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler { [weak self] in
+                report("received signal \(sig); stopping camera")
+                self?.stopServerIfRunning()
+                exit(0)
+            }
+            source.resume()
+            signalSources.append(source) // retain or the handler never fires
+        }
+        install(SIGTERM)
+        install(SIGINT)
     }
 
     @objc func changeMode(_ sender: NSMenuItem) {
