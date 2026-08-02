@@ -500,7 +500,7 @@ final class PSEyeServer {
           .badge.warn { background:#7c2d12; color:#fdba74; border-color:#c2410c; }
           .stage { position:relative; background:#000; border:1px solid #30363d; border-radius:.75rem; overflow:hidden;
                    aspect-ratio:4/3; display:flex; align-items:center; justify-content:center; }
-          .stage img { width:100%; height:100%; object-fit:contain; display:block; }
+          .stage img { max-width:100%; max-height:100%; height:auto; object-fit:contain; display:block; }
           .stage .ph { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
                        background:#111418; color:#8b949e; font-size:.95rem; z-index:2; }
           .stage .ph.on { display:flex; }
@@ -625,6 +625,9 @@ final class PSEyeServer {
           fetch('/status.json').then(function(r) { return r.json(); }).then(function(s) {
             document.getElementById('statMode').textContent = s.mode;
             document.getElementById('statCapture').textContent = s.captureFPS + ' fps';
+            // The <img> renders at its native pixel size (640x480 or 320x240),
+            // centered in the fixed .stage; it only shrinks if the stage is
+            // smaller than the stream. The outer div (border) never resizes.
             if (s.epoch !== lastEpoch) {
               // Camera (re)started — our stream connection is stale. Re-arm.
               lastEpoch = s.epoch;
@@ -664,6 +667,8 @@ final class PSEyeServer {
         let capture = captureFPS
         let isRunning = running
         let epochNow = epoch
+        let modeW = mode.w
+        let modeH = mode.h
         stateLock.unlock()
         clientsLock.lock()
         let viewerCount = clients.count
@@ -672,7 +677,7 @@ final class PSEyeServer {
         let hasFrame = latestJPEG != nil
         let gen = generation
         frameLock.unlock()
-        let json = "{\"running\":\(isRunning),\"mode\":\"\(modeLabel)\",\"captureFPS\":\(capture),\"viewers\":\(viewerCount),\"hasFrame\":\(hasFrame),\"epoch\":\(epochNow),\"generation\":\(gen)}"
+        let json = "{\"running\":\(isRunning),\"mode\":\"\(modeLabel)\",\"captureFPS\":\(capture),\"viewers\":\(viewerCount),\"hasFrame\":\(hasFrame),\"epoch\":\(epochNow),\"generation\":\(gen),\"w\":\(modeW),\"h\":\(modeH)}"
         sendStatus(conn, code: 200, body: json, contentType: "application/json")
     }
 
