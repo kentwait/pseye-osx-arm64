@@ -23,6 +23,7 @@ clang++ -std=c++11 -O2 -I"$ROOT/src" -I"$LIBUSB_INC/libusb-1.0" -I"$ROOT/extensi
 echo "==> Building app binary"
 swiftc -O \
     "$ROOT/server/PSEyeServer.swift" \
+    "$ROOT/server/PageHTML.swift" \
     "$ROOT/server/main.swift" \
     "$ROOT/extension/Sources/pseye_bridge.swift" \
     "$BUILD/ps3eye.o" "$BUILD/pseye_capi.o" \
