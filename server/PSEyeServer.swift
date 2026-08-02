@@ -568,7 +568,7 @@ final class PSEyeServer {
         let header = "HTTP/1.1 200 OK\r\n"
             + "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n"
             + "Cache-Control: no-store\r\n"
-            + "Connection: keep-alive\r\n"
+            + "Connection: close\r\n"
             + "X-Content-Type-Options: nosniff\r\n"
             + "\r\n"
         conn.send(content: Data(header.utf8), completion: .contentProcessed { _ in })
@@ -587,6 +587,7 @@ final class PSEyeServer {
         resp.append(Data("HTTP/1.1 200 OK\r\n".utf8))
         resp.append(Data("Content-Type: image/jpeg\r\n".utf8))
         resp.append(Data("Cache-Control: no-store\r\n".utf8))
+        resp.append(Data("Connection: close\r\n".utf8))
         resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
         resp.append(Data("Content-Length: \(jpeg.count)\r\n\r\n".utf8))
         resp.append(jpeg)
@@ -598,10 +599,15 @@ final class PSEyeServer {
         resp.append(Data("HTTP/1.1 \(code) OK\r\n".utf8))
         resp.append(Data("Content-Type: \(contentType)\r\n".utf8))
         resp.append(Data("Cache-Control: no-store\r\n".utf8))
+        resp.append(Data("Connection: close\r\n".utf8))
         resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
         resp.append(Data("Content-Length: \(body.utf8.count)\r\n\r\n".utf8))
         resp.append(Data(body.utf8))
-        conn.send(content: resp, completion: .contentProcessed { _ in })
+        // One-shot responses: close the connection after sending so browsers
+        // can't reuse it for the next request (this server reads exactly one
+        // request per connection; a reused connection would hang the request
+        // — the blank-first-load bug on Safari).
+        conn.send(content: resp, completion: .contentProcessed { _ in conn.cancel() })
     }
 
     private func addClient(_ conn: NWConnection, outputFPS: Double?) {
