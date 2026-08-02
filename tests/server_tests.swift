@@ -350,6 +350,40 @@ func testSnapshotAndFlip() {
         } else {
             check("flipped snapshot decodes as jpeg", false)
         }
+
+        // Alias route /snapshot (no extension) behaves like /snapshot.jpg
+        guard let ra = httpGet(testPort, path: "/snapshot") else {
+            check("snapshot alias reachable", false); return
+        }
+        check("snapshot alias HTTP 200", ra.status == 200)
+        check("snapshot alias content-type image/jpeg", (ra.headers["content-type"] ?? "").contains("image/jpeg"))
+        if let halves = jpegHalves(ra.body) {
+            check("snapshot alias unflipped (left dark)", halves.left < 60, "left=\(halves.left)")
+        } else {
+            check("snapshot alias decodes as jpeg", false)
+        }
+
+        // flip=true spelling (the route accepts both 1 and true)
+        guard let rt = httpGet(testPort, path: "/snapshot.jpg?flip=true") else {
+            check("flip=true reachable", false); return
+        }
+        check("flip=true HTTP 200", rt.status == 200)
+        if let halves = jpegHalves(rt.body) {
+            check("flip=true mirrors (left light)", halves.left > 190, "left=\(halves.left)")
+        } else {
+            check("flip=true decodes as jpeg", false)
+        }
+
+        // flip=0 explicitly off -> unflipped
+        guard let r0 = httpGet(testPort, path: "/snapshot.jpg?flip=0") else {
+            check("flip=0 reachable", false); return
+        }
+        check("flip=0 HTTP 200", r0.status == 200)
+        if let halves = jpegHalves(r0.body) {
+            check("flip=0 unflipped (left dark)", halves.left < 60, "left=\(halves.left)")
+        } else {
+            check("flip=0 decodes as jpeg", false)
+        }
     }
 }
 
@@ -372,6 +406,16 @@ func testStream() {
         let bytes30 = httpStreamBytes(testPort, path: "/stream?outfps=30", duration: 2.0)
         let frames30 = countOccurrences(bytes30, of: Data("--frame\r\n".utf8))
         check("stream paced ~30fps (40-80 frames in 2s)", frames30 >= 40 && frames30 <= 80, "frames=\(frames30)")
+
+        // Arbitrary output rate: on the 60fps stub, outfps=60 -> ~120 in 2s
+        let bytes60 = httpStreamBytes(testPort, path: "/stream?outfps=60", duration: 2.0)
+        let frames60 = countOccurrences(bytes60, of: Data("--frame\r\n".utf8))
+        check("stream at outfps=60 (90-160 frames in 2s)", frames60 >= 90 && frames60 <= 160, "frames=\(frames60)")
+
+        // Invalid outfps falls back to the capture-rate default (unthrottled)
+        let bytesBad = httpStreamBytes(testPort, path: "/stream?outfps=abc", duration: 2.0)
+        let framesBad = countOccurrences(bytesBad, of: Data("--frame\r\n".utf8))
+        check("stream invalid outfps -> capture rate (>80 frames in 2s)", framesBad > 80, "frames=\(framesBad)")
     }
 }
 
