@@ -132,6 +132,36 @@ final class PSEyeServer {
         captureFPS = Double(pseye_fps(cam))
         report("camera ready: \(pseye_width(cam))x\(pseye_height(cam)) @ \(pseye_fps(cam)) fps (captureFPS=\(captureFPS))")
 
+        // Capture thread FIRST — the listener must not accept connections
+        // before the first frame exists. A browser's initial <img> request
+        // that gets the multipart header but zero frames makes the decoder
+        // give up (blank stream on first load; a toggle later works because
+        // frames are flowing by then). Start capture, then wait for the
+        // first frame, then expose the port.
+        stopRequested = false
+        captureThread = Thread { [weak self] in self?.captureLoop() }
+        captureThread?.name = "PSEyeCapture"
+        captureThread?.start()
+
+        let firstFrameDeadline = Date().addingTimeInterval(3.0)
+        while Date() < firstFrameDeadline {
+            frameLock.lock()
+            let hasFrame = latestJPEG != nil
+            frameLock.unlock()
+            if hasFrame { break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        frameLock.lock()
+        let firstFrameReady = latestJPEG != nil
+        frameLock.unlock()
+        if !firstFrameReady {
+            report("start: no frame within 3s — camera stream not delivering")
+            pseye_stop(cam)
+            pseye_close(cam)
+            camera = nil
+            return false
+        }
+
         // Start HTTP listener
         do {
             let params = NWParameters.tcp
@@ -159,12 +189,6 @@ final class PSEyeServer {
             camera = nil
             return false
         }
-
-        // Capture thread
-        stopRequested = false
-        captureThread = Thread { [weak self] in self?.captureLoop() }
-        captureThread?.name = "PSEyeCapture"
-        captureThread?.start()
 
         // Paced broadcaster: tick at the capture rate; each client is
         // throttled to its own outputFPS (30 default, or capture rate).
@@ -543,7 +567,7 @@ final class PSEyeServer {
         // stream). Build with explicit \r\n escapes instead.
         let header = "HTTP/1.1 200 OK\r\n"
             + "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n"
-            + "Cache-Control: no-cache\r\n"
+            + "Cache-Control: no-store\r\n"
             + "Connection: keep-alive\r\n"
             + "X-Content-Type-Options: nosniff\r\n"
             + "\r\n"
