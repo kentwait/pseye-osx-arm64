@@ -520,14 +520,13 @@ final class PSEyeServer {
           .footer { margin-top:1.5rem; padding-top:.75rem; border-top:1px solid #21262d;
                     font-size:.8rem; color:#8b949e; display:flex; flex-wrap:wrap; }
           .footer .fc { flex:1 1 100%; display:flex; }
-          .footer .fc.left { justify-content:flex-start; }
-          .footer .fc.center { justify-content:center; }
-          .footer .fc.right { justify-content:flex-end; }
-          @media (min-width:700px) {
-            .footer .fc { flex:1 1 33%; }
-          }
+          .footer .fc.right { justify-content:flex-start; }
           .footer a { color:#58a6ff; text-decoration:none; }
           .footer a:hover { text-decoration:underline; }
+          @media (min-width:700px) {
+            .footer .fc { flex:1 1 50%; }
+            .footer .fc.right { justify-content:flex-end; }
+          }
           .switchrow { display:flex; align-items:center; gap:.8rem; }
           .switchlabel { font-size:.85rem; color:#8b949e; }
           .viewtoggles { margin-left:auto; display:flex; gap:.5rem; }
@@ -615,9 +614,8 @@ final class PSEyeServer {
             <code>/stream?outfps=30</code>, <code>/stream?outfps=capture</code>.
           </div>
           <footer class="footer">
-            <div class="fc left">© 2026 Kent Kawashima</div>
-            <div class="fc center"><a href="https://github.com/kentwait/pseye-osx-arm64" target="_blank" rel="noopener">github.com/kentwait/pseye-osx-arm64</a></div>
-            <div class="fc right">Licensed under <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html" target="_blank" rel="noopener">GPL-2.0-or-later</a></div>
+            <div class="fc left"><a href="https://github.com/kentwait/pseye-osx-arm64" target="_blank" rel="noopener">github.com/kentwait/pseye-osx-arm64</a></div>
+            <div class="fc right">Licensed under <a href="https://github.com/kentwait/pseye-osx-arm64/blob/main/LICENSE" target="_blank" rel="noopener">GPL-2.0-or-later</a></div>
           </footer>
         </div>
         <script>
