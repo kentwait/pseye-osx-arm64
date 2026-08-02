@@ -518,8 +518,14 @@ final class PSEyeServer {
           .links code { background:#21262d; padding:.1rem .4rem; border-radius:.3rem; color:#e6edf3; }
           .links a { color:#58a6ff; }
           .footer { margin-top:1.5rem; padding-top:.75rem; border-top:1px solid #21262d;
-                    font-size:.8rem; color:#8b949e; display:flex; gap:.6rem; flex-wrap:wrap;
-                    align-items:center; }
+                    font-size:.8rem; color:#8b949e; display:flex; flex-wrap:wrap; }
+          .footer .fc { flex:1 1 100%; display:flex; }
+          .footer .fc.left { justify-content:flex-start; }
+          .footer .fc.center { justify-content:center; }
+          .footer .fc.right { justify-content:flex-end; }
+          @media (min-width:700px) {
+            .footer .fc { flex:1 1 33%; }
+          }
           .footer a { color:#58a6ff; text-decoration:none; }
           .footer a:hover { text-decoration:underline; }
           .switchrow { display:flex; align-items:center; gap:.8rem; }
@@ -587,7 +593,7 @@ final class PSEyeServer {
                   <span class="slider"></span>
                 </label>
               </div>
-              <p style="margin:.6rem 0 0;font-size:.8rem;color:#8b949e">By default the stream runs at the camera's full capture rate. Turning on the cap limits output to 30 fps — useful for clients that can't keep up (slow decoders, VLC).</p>
+              <p style="margin:.6rem 0 0;font-size:.7rem;color:#8b949e">Full capture rate by default — cap limits output to 30 fps.</p>
             </div>
             <div class="card">
               <h2>Camera</h2>
@@ -609,11 +615,9 @@ final class PSEyeServer {
             <code>/stream?outfps=30</code>, <code>/stream?outfps=capture</code>.
           </div>
           <footer class="footer">
-            <span>© 2026 Kent Kawashima</span>
-            <span>·</span>
-            <span>Licensed under <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html" target="_blank" rel="noopener">GPL-2.0-or-later</a></span>
-            <span>·</span>
-            <a href="https://github.com/kentwait/pseye-osx-arm64" target="_blank" rel="noopener">github.com/kentwait/pseye-osx-arm64</a>
+            <div class="fc left">© 2026 Kent Kawashima</div>
+            <div class="fc center"><a href="https://github.com/kentwait/pseye-osx-arm64" target="_blank" rel="noopener">github.com/kentwait/pseye-osx-arm64</a></div>
+            <div class="fc right">Licensed under <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html" target="_blank" rel="noopener">GPL-2.0-or-later</a></div>
           </footer>
         </div>
         <script>
