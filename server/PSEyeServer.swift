@@ -604,7 +604,7 @@ final class PSEyeServer {
             <div class="card">
               <h2>Actions</h2>
               <div class="row">
-                <a href="/snapshot.jpg" download="ps3eye.jpg"><button type="button">📷 Snapshot</button></a>
+                <a href="/snapshot.jpg" download><button type="button">📷 Snapshot</button></a>
                 <button type="button" id="copyStream">🔗 Copy stream URL</button>
               </div>
             </div>
@@ -820,9 +820,19 @@ final class PSEyeServer {
             conn.cancel()
             return
         }
+        stateLock.lock()
+        let w = mode.w
+        let fps = Int(captureFPS.rounded())
+        stateLock.unlock()
+        // Snapshot filename: <timestamp>_<rez>_<fps>.jpg, e.g. 20260802_154601_640_60.jpg
+        let df = DateFormatter()
+        df.dateFormat = "yyyyMMdd_HHmmss"
+        df.locale = Locale(identifier: "en_US_POSIX")
+        let fname = "\(df.string(from: Date()))_\(w)_\(fps).jpg"
         var resp = Data()
         resp.append(Data("HTTP/1.1 200 OK\r\n".utf8))
         resp.append(Data("Content-Type: image/jpeg\r\n".utf8))
+        resp.append(Data("Content-Disposition: attachment; filename=\"\(fname)\"\r\n".utf8))
         resp.append(Data("Cache-Control: no-store\r\n".utf8))
         resp.append(Data("Connection: close\r\n".utf8))
         resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
