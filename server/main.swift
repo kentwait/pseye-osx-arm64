@@ -88,10 +88,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for item in modeItems {
             item.state = (item.representedObject as? PSEyeMode == m) ? .on : .off
         }
-        // restart server with new mode
+        // Restart capture with the new mode — the HTTP listener stays up,
+        // so the web page never loses connectivity (the page auto-rearms
+        // its <img> when it sees the epoch bump in /status.json).
         if server.running {
-            server.stop()
-            _ = server.start()
+            _ = server.restart()
         }
         updateStatus()
     }

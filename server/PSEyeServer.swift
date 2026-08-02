@@ -74,6 +74,11 @@ final class PSEyeServer {
     // latest frame
     private var latestJPEG: Data?
     private var generation: UInt64 = 0
+    /// Bumped on every successful camera (re)start. The web page compares
+    /// this with its last-seen value to detect "the camera restarted, your
+    /// stream connection is stale" — it then shows a reconnecting state and
+    /// re-arms the <img> instead of hanging on a dead connection.
+    private var epoch: UInt64 = 0
     private let frameLock = NSLock()
 
     // stream clients (per-connection serial queues for writes)
@@ -106,7 +111,54 @@ final class PSEyeServer {
         stateLock.lock()
         defer { stateLock.unlock() }
         guard !running else { return true }
+        guard startCameraLocked() else { return false }
+        guard startListenerLocked() else {
+            stopCaptureLocked()
+            return false
+        }
+        running = true
+        epoch &+= 1
+        report("server started (epoch \(epoch))")
+        return true
+    }
 
+    /// Restart capture with the current mode, keeping the HTTP listener
+    /// alive. Mode changes call this instead of stop()+start() so the web
+    /// page never loses connectivity (no connection-refused reload loops).
+    /// The page detects the epoch bump and re-arms its <img> automatically.
+    func restart() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard running else { return false }
+        stopCaptureLocked()
+        guard startCameraLocked() else {
+            // Camera failed to re-init (unplugged, etc.) — fall back to a
+            // stopped state so the page shows "stopped" instead of a stale
+            // frozen frame marked LIVE.
+            running = false
+            report("restart: camera re-init failed, server stopped")
+            return false
+        }
+        epoch &+= 1
+        report("server restarted (epoch \(epoch))")
+        return true
+    }
+
+    func stop() {
+        stateLock.lock()
+        stopCaptureLocked()
+        listener?.cancel()
+        listener = nil
+        running = false
+        stateLock.unlock()
+        report("server stopped")
+    }
+
+    // MARK: - Lifecycle helpers (callers hold stateLock)
+
+    /// Open + init the camera, start the capture thread, wait for the first
+    /// frame, and arm the paced broadcaster. Caller holds stateLock.
+    private func startCameraLocked() -> Bool {
         // Open + init camera
         let count = pseye_count()
         guard count > 0 else {
@@ -162,7 +214,22 @@ final class PSEyeServer {
             return false
         }
 
-        // Start HTTP listener
+        // Paced broadcaster: tick at the capture rate; each client is
+        // throttled to its own outputFPS (30 default, or capture rate).
+        // (Capture may produce 60-125 fps; clients can't consume all of it.)
+        let tick = 1.0 / max(captureFPS, 30)
+        let timer = DispatchSource.makeTimerSource(queue: networkQueue)
+        timer.schedule(deadline: .now(), repeating: tick)
+        timer.setEventHandler { [weak self] in
+            self?.broadcastLatest()
+        }
+        timer.resume()
+        broadcastTimer = timer
+        return true
+    }
+
+    /// Create + start the HTTP listener. Caller holds stateLock.
+    private func startListenerLocked() -> Bool {
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
@@ -182,35 +249,18 @@ final class PSEyeServer {
             }
             listener.start(queue: networkQueue)
             self.listener = listener
+            return true
         } catch {
             report("start: listener error \(error)")
-            pseye_stop(cam)
-            pseye_close(cam)
-            camera = nil
             return false
         }
-
-        // Paced broadcaster: tick at the capture rate; each client is
-        // throttled to its own outputFPS (30 default, or capture rate).
-        // (Capture may produce 60-125 fps; clients can't consume all of it.)
-        let tick = 1.0 / max(captureFPS, 30)
-        let timer = DispatchSource.makeTimerSource(queue: networkQueue)
-        timer.schedule(deadline: .now(), repeating: tick)
-        timer.setEventHandler { [weak self] in
-            self?.broadcastLatest()
-        }
-        timer.resume()
-        broadcastTimer = timer
-
-        running = true
-        return true
     }
 
-    func stop() {
+    /// Stop the capture side only (thread join, camera close, timer cancel,
+    /// client drop) — the HTTP listener stays up. Caller holds stateLock.
+    private func stopCaptureLocked() {
         // 1. Signal the capture thread to exit.
-        stateLock.lock()
         stopRequested = true
-        stateLock.unlock()
 
         // 2. Wait for the capture thread to finish its current grab (the
         //    grab timeout is 250 ms) and exit. We MUST NOT call pseye_stop
@@ -225,26 +275,19 @@ final class PSEyeServer {
         }
 
         // 3. Now it's safe to stop + close the camera.
-        stateLock.lock()
         if let cam = camera {
             pseye_stop(cam)
             pseye_close(cam)
             camera = nil
         }
-        listener?.cancel()
-        listener = nil
         broadcastTimer?.cancel()
         broadcastTimer = nil
-        stateLock.unlock()
 
         // 4. Drop stream clients.
         clientsLock.lock()
         for c in clients { c.conn.cancel() }
         clients.removeAll()
         clientsLock.unlock()
-
-        running = false
-        report("server stopped")
     }
 
     // MARK: - Capture
@@ -454,9 +497,13 @@ final class PSEyeServer {
           .badge { font-size:.75rem; padding:.15rem .6rem; border-radius:999px; background:#1f2937;
                    color:#9ca3af; border:1px solid #374151; }
           .badge.live { background:#065f46; color:#6ee7b7; border-color:#059669; }
-          .stage { background:#000; border:1px solid #30363d; border-radius:.75rem; overflow:hidden;
+          .badge.warn { background:#7c2d12; color:#fdba74; border-color:#c2410c; }
+          .stage { position:relative; background:#000; border:1px solid #30363d; border-radius:.75rem; overflow:hidden;
                    aspect-ratio:4/3; display:flex; align-items:center; justify-content:center; }
           .stage img { width:100%; height:100%; object-fit:contain; display:block; }
+          .stage .ph { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+                       background:#111418; color:#8b949e; font-size:.95rem; z-index:2; }
+          .stage .ph.on { display:flex; }
           .controls { display:flex; gap:1rem; flex-wrap:wrap; margin-top:1rem; }
           .card { background:#161b22; border:1px solid #30363d; border-radius:.6rem; padding:1rem; flex:1; min-width:240px; }
           .card h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:#8b949e; margin:0 0 .75rem; }
@@ -484,7 +531,10 @@ final class PSEyeServer {
         <body>
         <div class="wrap">
           <h1>🅿️ PS3 Eye Camera <span class="badge" id="statusBadge">connecting…</span></h1>
-          <div class="stage"><img id="stream" src="/stream?outfps=capture" alt="live stream"></div>
+          <div class="stage">
+            <img id="stream" src="/stream?outfps=capture" alt="live stream">
+            <div class="ph" id="ph">Reconnecting…</div>
+          </div>
           <div class="controls">
             <div class="card">
               <h2>Output rate</h2>
@@ -518,32 +568,85 @@ final class PSEyeServer {
           </div>
         </div>
         <script>
+        var stream = document.getElementById('stream');
+        var currentFPS = 'capture';
+        var lastEpoch = -1;
+        var rearmTimer = null;
+
+        function setBadge(text, cls) {
+          var badge = document.getElementById('statusBadge');
+          badge.textContent = text;
+          badge.className = 'badge' + (cls ? ' ' + cls : '');
+        }
+
+        function showReconnecting(msg) {
+          document.getElementById('ph').textContent = msg || 'Reconnecting…';
+          document.getElementById('ph').className = 'ph on';
+          setBadge(msg || 'reconnecting…', 'warn');
+        }
+
+        function hideReconnecting() {
+          document.getElementById('ph').className = 'ph';
+        }
+
+        // Re-arm the <img> with a fresh connection (cache-buster forces the
+        // browser to open a new TCP connection rather than reuse a dead one).
+        function armStream() {
+          showReconnecting();
+          stream.src = '/stream?outfps=' + currentFPS + '&t=' + Date.now();
+        }
+
+        stream.onload = function() {
+          hideReconnecting();
+          setBadge('LIVE', 'live');
+        };
+        stream.onerror = function() {
+          // Stream connection died (camera restart, server blip) — poll
+          // status; armStream() from refresh() will bring it back.
+          showReconnecting();
+        };
+
         function setFps(v) {
-          var img = document.getElementById('stream');
-          img.src = '/stream?outfps=' + v;
-          document.getElementById('statusBadge').textContent = 'switching…';
+          currentFPS = v;
+          armStream();
         }
         function copyStream() {
           var url = 'http://' + location.host + '/stream';
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(url).then(function() {
-              document.getElementById('statusBadge').textContent = 'copied ✓';
+              setBadge('copied ✓', 'live');
               setTimeout(refresh, 1200);
             });
           } else {
-            document.getElementById('statusBadge').textContent = url;
+            setBadge(url, '');
           }
         }
         function refresh() {
           fetch('/status.json').then(function(r) { return r.json(); }).then(function(s) {
             document.getElementById('statMode').textContent = s.mode;
             document.getElementById('statCapture').textContent = s.captureFPS + ' fps';
-            var badge = document.getElementById('statusBadge');
-            if (s.running) { badge.textContent = 'LIVE'; badge.className = 'badge live'; }
-            else { badge.textContent = 'stopped'; badge.className = 'badge'; }
+            if (s.epoch !== lastEpoch) {
+              // Camera (re)started — our stream connection is stale. Re-arm.
+              lastEpoch = s.epoch;
+              if (s.running && s.hasFrame) { armStream(); }
+              else if (s.running) { showReconnecting('starting…'); }
+              else { setBadge('stopped', ''); }
+              return;
+            }
+            if (s.running && s.hasFrame) {
+              if (stream.complete && stream.naturalWidth === 0) { armStream(); }
+              else { hideReconnecting(); setBadge('LIVE', 'live'); }
+            } else if (s.running) {
+              showReconnecting('starting…');
+            } else {
+              setBadge('stopped', '');
+            }
           }).catch(function() {
-            var badge = document.getElementById('statusBadge');
-            badge.textContent = 'offline'; badge.className = 'badge';
+            setBadge('offline', '');
+            showReconnecting('offline — retrying…');
+            // Keep polling quickly while the server is down.
+            clearTimeout(rearmTimer);
+            rearmTimer = setTimeout(refresh, 1000);
           });
         }
         document.getElementById('copyStream').addEventListener('click', copyStream);
@@ -560,14 +663,16 @@ final class PSEyeServer {
         let modeLabel = mode.label
         let capture = captureFPS
         let isRunning = running
+        let epochNow = epoch
         stateLock.unlock()
         clientsLock.lock()
         let viewerCount = clients.count
         clientsLock.unlock()
         frameLock.lock()
         let hasFrame = latestJPEG != nil
+        let gen = generation
         frameLock.unlock()
-        let json = "{\"running\":\(isRunning),\"mode\":\"\(modeLabel)\",\"captureFPS\":\(capture),\"viewers\":\(viewerCount),\"hasFrame\":\(hasFrame)}"
+        let json = "{\"running\":\(isRunning),\"mode\":\"\(modeLabel)\",\"captureFPS\":\(capture),\"viewers\":\(viewerCount),\"hasFrame\":\(hasFrame),\"epoch\":\(epochNow),\"generation\":\(gen)}"
         sendStatus(conn, code: 200, body: json, contentType: "application/json")
     }
 
