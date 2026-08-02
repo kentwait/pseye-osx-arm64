@@ -526,9 +526,19 @@ final class PSEyeServer {
                        transition:background .15s,color .15s; }
           .togglebtn:hover { border-color:#58a6ff; }
           .togglebtn.on { background:#1f6feb; color:#fff; border-color:#388bfd; }
+          .togglebtn.on.stats { background:#0d3a7d; color:#a8c7fa; border-color:#1f6feb; }
           .togglebtn .glyph { display:block; line-height:1; }
           .togglebtn .glyph.fill { transform:translate(1px,-1px); }
           .togglebtn .glyph.flip { transform:translateY(-1px); }
+          .stats-panel { display:none; position:absolute; right:.6rem; bottom:.6rem; z-index:3;
+                         background:rgba(2,6,12,.85); border:1px solid #30363d; border-radius:.4rem;
+                         padding:.5rem .7rem; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+                         font-size:.72rem; line-height:1.55; color:#c9d1d9; min-width:220px;
+                         box-shadow:0 2px 8px rgba(0,0,0,.5); }
+          .stats-panel.show { display:block; }
+          .stats-panel .sr { display:flex; justify-content:space-between; gap:1.2rem; }
+          .stats-panel .sr span { color:#8b949e; }
+          .stats-panel .sr b { color:#e6edf3; font-weight:600; text-align:right; white-space:nowrap; }
           .switch { position:relative; display:inline-block; width:44px; height:24px; flex:0 0 auto; }
           .switch input { opacity:0; width:0; height:0; }
           .slider { position:absolute; cursor:pointer; inset:0; background:#30363d;
@@ -545,11 +555,23 @@ final class PSEyeServer {
             <span class="viewtoggles">
               <button type="button" id="btnFill" class="togglebtn" title="Fill the frame (stretch to stage)" aria-label="Fill the frame"><span class="glyph fill">⛶</span></button>
               <button type="button" id="btnFlip" class="togglebtn" title="Mirror (flip horizontally)" aria-label="Mirror"><span class="glyph flip">⬌</span></button>
+              <button type="button" id="btnStats" class="togglebtn stats" title="Stats for nerds" aria-label="Stats for nerds">📊</button>
             </span>
           </h1>
           <div class="stage">
             <img id="stream" src="/stream?outfps=capture" alt="live stream">
             <div class="ph" id="ph">Reconnecting…</div>
+            <div class="stats-panel" id="statsPanel">
+              <div class="sr"><span>Mode</span><b id="stMode">—</b></div>
+              <div class="sr"><span>Resolution</span><b id="stRes">—</b></div>
+              <div class="sr"><span>Capture FPS</span><b id="stCapFPS">—</b></div>
+              <div class="sr"><span>Output rate</span><b id="stOut">—</b></div>
+              <div class="sr"><span>Measured FPS</span><b id="stMeas">—</b></div>
+              <div class="sr"><span>Frame gen</span><b id="stGen">—</b></div>
+              <div class="sr"><span>Camera epoch</span><b id="stEpoch">—</b></div>
+              <div class="sr"><span>Fill / Mirror</span><b id="stView">—</b></div>
+              <div class="sr"><span>Rendered</span><b id="stRendered">—</b></div>
+            </div>
           </div>
           <div class="controls">
             <div class="card">
@@ -588,6 +610,9 @@ final class PSEyeServer {
         var currentFPS = 'capture';
         var lastEpoch = -1;
         var rearmTimer = null;
+        var lastGen = -1;
+        var lastGenAt = 0;
+        var measuredFPS = 0;
 
         function setBadge(text, cls) {
           var badge = document.getElementById('statusBadge');
@@ -650,6 +675,29 @@ final class PSEyeServer {
           this.classList.toggle('on');
           applyView();
         });
+        document.getElementById('btnStats').addEventListener('click', function() {
+          this.classList.toggle('on');
+          document.getElementById('statsPanel').classList.toggle('show');
+          if (this.classList.contains('on')) { updateStats(); }
+        });
+
+        function updateStats() {
+          var panel = document.getElementById('statsPanel');
+          if (!panel.classList.contains('show')) return;
+          document.getElementById('stMode').textContent = lastStatus ? lastStatus.mode : '—';
+          document.getElementById('stRes').textContent = lastStatus ? lastStatus.w + '×' + lastStatus.h : '—';
+          document.getElementById('stCapFPS').textContent = lastStatus ? lastStatus.captureFPS + ' fps' : '—';
+          document.getElementById('stOut').textContent = (currentFPS === '30') ? '30 fps (cap)' : 'capture';
+          document.getElementById('stMeas').textContent = measuredFPS > 0 ? measuredFPS + ' fps' : '—';
+          document.getElementById('stGen').textContent = lastStatus ? String(lastStatus.generation) : '—';
+          document.getElementById('stEpoch').textContent = lastStatus ? String(lastStatus.epoch) : '—';
+          var fill = document.getElementById('btnFill').classList.contains('on') ? '⛶' : '·';
+          var flip = document.getElementById('btnFlip').classList.contains('on') ? '⬌' : '·';
+          document.getElementById('stView').textContent = fill + ' / ' + flip;
+          var w = stream.naturalWidth || (lastStatus ? lastStatus.w : 0);
+          var h = stream.naturalHeight || (lastStatus ? lastStatus.h : 0);
+          document.getElementById('stRendered').textContent = w + '×' + h;
+        }
 
         function setFps(v) {
           currentFPS = v;
@@ -666,10 +714,20 @@ final class PSEyeServer {
             setBadge(url, '');
           }
         }
+        var lastStatus = null;
         function refresh() {
           fetch('/status.json').then(function(r) { return r.json(); }).then(function(s) {
+            lastStatus = s;
             document.getElementById('statMode').textContent = s.mode;
             document.getElementById('statCapture').textContent = s.captureFPS + ' fps';
+            // Measured FPS from generation deltas between polls (~2s window).
+            var now = Date.now();
+            if (lastGen >= 0 && lastGenAt > 0 && s.generation >= lastGen && now > lastGenAt) {
+              measuredFPS = Math.round((s.generation - lastGen) * 1000 / (now - lastGenAt));
+            }
+            lastGen = s.generation;
+            lastGenAt = now;
+            updateStats();
             // The <img> renders at its native pixel size (640x480 or 320x240),
             // centered in the fixed .stage; it only shrinks if the stage is
             // smaller than the stream. The outer div (border) never resizes.
