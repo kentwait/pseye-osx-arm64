@@ -470,6 +470,16 @@ final class PSEyeServer {
           .links { margin-top:1rem; font-size:.85rem; color:#8b949e; }
           .links code { background:#21262d; padding:.1rem .4rem; border-radius:.3rem; color:#e6edf3; }
           .links a { color:#58a6ff; }
+          .switchrow { display:flex; align-items:center; gap:.8rem; }
+          .switchlabel { font-size:.85rem; color:#8b949e; }
+          .switch { position:relative; display:inline-block; width:44px; height:24px; flex:0 0 auto; }
+          .switch input { opacity:0; width:0; height:0; }
+          .slider { position:absolute; cursor:pointer; inset:0; background:#30363d;
+                    border-radius:12px; transition:.2s; }
+          .slider:before { content:""; position:absolute; height:18px; width:18px; left:3px;
+                           bottom:3px; background:#e6edf3; border-radius:50%; transition:.2s; }
+          .switch input:checked + .slider { background:#238636; }
+          .switch input:checked + .slider:before { transform:translateX(20px); }
         </style></head>
         <body>
         <div class="wrap">
@@ -478,10 +488,14 @@ final class PSEyeServer {
           <div class="controls">
             <div class="card">
               <h2>Output rate</h2>
-              <select id="fps" onchange="setFps(this.value)">
-                <option value="capture" selected>Capture fps (default)</option>
-                <option value="30">30 fps (capped)</option>
-              </select>
+              <div class="switchrow">
+                <span class="switchlabel" id="fpsLabel">Capture fps</span>
+                <label class="switch">
+                  <input type="checkbox" id="fpsCap" onchange="setFps(this.checked ? '30' : 'capture')">
+                  <span class="slider"></span>
+                </label>
+                <span class="switchlabel">30 fps cap</span>
+              </div>
               <p style="margin:.6rem 0 0;font-size:.8rem;color:#8b949e">Capture fps pushes every frame the camera produces; the 30 fps cap is for clients that can't keep up (slow decoders, VLC).</p>
             </div>
             <div class="card">
@@ -489,7 +503,6 @@ final class PSEyeServer {
               <div class="row">
                 <div class="stat"><small>Mode</small><br><span id="statMode">—</span></div>
                 <div class="stat"><small>Capture</small><br><span id="statCapture">—</span></div>
-                <div class="stat"><small>Viewers</small><br><span id="statViewers">—</span></div>
               </div>
             </div>
             <div class="card">
@@ -509,6 +522,7 @@ final class PSEyeServer {
         function setFps(v) {
           var img = document.getElementById('stream');
           img.src = '/stream?outfps=' + v;
+          document.getElementById('fpsLabel').textContent = (v === '30') ? '30 fps cap' : 'Capture fps';
           document.getElementById('statusBadge').textContent = 'switching…';
         }
         function copyStream() {
@@ -526,7 +540,6 @@ final class PSEyeServer {
           fetch('/status.json').then(function(r) { return r.json(); }).then(function(s) {
             document.getElementById('statMode').textContent = s.mode;
             document.getElementById('statCapture').textContent = s.captureFPS + ' fps';
-            document.getElementById('statViewers').textContent = String(s.viewers);
             var badge = document.getElementById('statusBadge');
             if (s.running) { badge.textContent = 'LIVE'; badge.className = 'badge live'; }
             else { badge.textContent = 'stopped'; badge.className = 'badge'; }
