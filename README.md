@@ -1,5 +1,7 @@
 # pseye-osx-arm64 — PS3 Eye driver for macOS (Apple Silicon)
 
+[![tests](https://github.com/kentwait/pseye-osx-arm64/actions/workflows/tests.yml/badge.svg)](https://github.com/kentwait/pseye-osx-arm64/actions/workflows/tests.yml)
+
 Userspace driver for the **PlayStation Eye** (SLEH-00330, USB `1415:2000`) —
 the PS3's 640×480@60 / 320×240@187 webcam and 4-channel microphone array —
 on modern macOS (13+ / M-series).
@@ -47,16 +49,24 @@ open ~/Applications/PSEyeCam.app       # 🅿️ menu-bar icon appears
 ### Tests
 
 ```sh
-./tests/run_tests.sh                   # builds + runs the full suite; no camera needed
+./tests/run_tests.sh       # server suite: real server + stub camera, no hardware
+./tests/smoke_app.sh       # builds PSEyeCam and verifies the app bundle
 ```
+
+Both run automatically on every push and pull request via GitHub Actions
+(`.github/workflows/tests.yml`) — no PS3 Eye plugged in required.
 
 The suite compiles the real server code against a deterministic stub camera
 (`tests/stub_camera.c`) — no hardware, no libusb — and covers the HTTP surface:
 page + status endpoint shape, snapshot `Content-Disposition` naming, snapshot
-mirroring (pixel-verified), `/stream` Accept routing + multipart framing +
-pacing (capture rate and 30 fps cap), one-shot `Connection: close` behavior,
-restart keeping the listener alive (epoch bump), and graceful stop calling
-`pseye_stop` (LED off). Exit code is nonzero on any failure.
+mirroring (pixel-verified, including the `/snapshot` alias and `flip` query
+spellings), `/stream` Accept routing + multipart framing + pacing (capture
+rate, 30 fps cap, arbitrary rates, invalid `outfps` fallback), one-shot
+`Connection: close` behavior, restart keeping the listener alive (epoch
+bump), and graceful stop calling `pseye_stop` (LED off). The smoke test
+builds the app and checks the binary, arm64 slice, bundled libusb, deep
+codesign verification, and the key Info.plist values. Exit code is nonzero
+on any failure.
 
 ### Use it
 
@@ -75,16 +85,19 @@ restart keeping the listener alive (epoch bump), and graceful stop calling
   won't list it (macOS only lists CMIO/AVFoundation cameras); use OBS/VLC instead.
 - Single frame: `http://localhost:8765/snapshot.jpg`.
 
-Menu-bar controls: capture mode (640×480@60 / 320×240@125), start/stop,
-open in browser. Port defaults to 8765 (override with
+Menu-bar controls: capture mode (5 presets — 640×480@60, 640×480@30,
+320×240@125, 320×240@60, 320×240@30), start/stop, open in browser. Port
+defaults to 8765 (override with
 `defaults write io.github.kentwait.pseye.cam port -int 9999`; mode with
 `defaults write io.github.kentwait.pseye.cam mode -int 1`).
 
-Stream pacing: the camera captures at its full rate (60/125 fps), but the
-HTTP stream is paced to a steady 30 fps, always pushing only the latest
-frame. MJPEG carries no timestamps — flooding every captured frame makes
-clients (browsers, VLC) build up an unbounded queue and lag behind real
-time. Pacing keeps latency bounded and playback smooth.
+Stream pacing: the camera captures at its full rate (up to 125 fps), and by
+default the HTTP stream runs at that capture rate, always pushing only the
+latest frame. MJPEG carries no timestamps — flooding every captured frame
+makes clients (browsers, VLC) build up an unbounded queue and lag behind
+real time; sending only the latest frame keeps latency bounded. Clients
+that can't keep up can opt into a 30 fps cap via `/stream?outfps=30` or the
+"Turn on FPS cap" toggle on the page.
 
 ## Development tools
 
@@ -113,12 +126,14 @@ swift tools/miccheck.swift 4                # per-channel mic levels
 
 ```
 server/PSEyeServer.swift   capture thread + HTTP MJPEG server (Swift, Network.framework)
+server/PageHTML.swift      root-page HTML/CSS/JS (served verbatim at /)
 server/main.swift          menu-bar app (NSStatusItem, no entitlements)
 extension/pseye_capi.{h,cpp}   C shim over the ps3eye library
 src/ps3eye.{h,cpp}         OV534+OV7720 protocol (ported from Linux ov534 driver)
 extension/Sources/*.swift  CMIOExtension provider (future paid-account path)
 app/                       container app for the system-extension path
 tools/                     grabber, mic checker, CMIO enumeration, probes
+tests/                     stub-camera server suite + app smoke test (no hardware)
 reference/                 fetched reference sources (OpenCV, inspirit, OBS, etc.)
 ```
 
