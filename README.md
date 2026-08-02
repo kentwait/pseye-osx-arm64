@@ -44,6 +44,20 @@ cp -R build/cam/PSEyeCam.app ~/Applications/
 open ~/Applications/PSEyeCam.app       # 🅿️ menu-bar icon appears
 ```
 
+### Tests
+
+```sh
+./tests/run_tests.sh                   # builds + runs the full suite; no camera needed
+```
+
+The suite compiles the real server code against a deterministic stub camera
+(`tests/stub_camera.c`) — no hardware, no libusb — and covers the HTTP surface:
+page + status endpoint shape, snapshot `Content-Disposition` naming, snapshot
+mirroring (pixel-verified), `/stream` Accept routing + multipart framing +
+pacing (capture rate and 30 fps cap), one-shot `Connection: close` behavior,
+restart keeping the listener alive (epoch bump), and graceful stop calling
+`pseye_stop` (LED off). Exit code is nonzero on any failure.
+
 ### Use it
 
 - Open `http://localhost:8765/` in a browser — live preview page.
