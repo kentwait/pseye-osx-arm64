@@ -155,7 +155,8 @@ text and `NOTICE` for the complete attribution list.
 
 ## About this project
 
-This whole project was written by [me](https://github.com/kentwait) with **DeepSeek V4 Flash** running inside the **Hermes** agent harness (Nous
+This whole project was written by [me](https://github.com/kentwait) with 
+**DeepSeek V4 Flash 0731** running inside the **Hermes** agent harness (Nous
 Research), all in one long session. I just wanted to make the PS3 Eye camera
 work on my Mac. The full story, including every dead end and wrong turn, is
 in [`chat/BLOG.md`](chat/BLOG.md) with the complete conversation in
