@@ -421,6 +421,7 @@ final class PSEyeServer {
             + "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n"
             + "Cache-Control: no-cache\r\n"
             + "Connection: keep-alive\r\n"
+            + "X-Content-Type-Options: nosniff\r\n"
             + "\r\n"
         conn.send(content: Data(header.utf8), completion: .contentProcessed { _ in })
     }
@@ -437,6 +438,7 @@ final class PSEyeServer {
         var resp = Data()
         resp.append(Data("HTTP/1.1 200 OK\r\n".utf8))
         resp.append(Data("Content-Type: image/jpeg\r\n".utf8))
+        resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
         resp.append(Data("Content-Length: \(jpeg.count)\r\n\r\n".utf8))
         resp.append(jpeg)
         conn.send(content: resp, completion: .contentProcessed { _ in conn.cancel() })
@@ -446,6 +448,7 @@ final class PSEyeServer {
         var resp = Data()
         resp.append(Data("HTTP/1.1 \(code) OK\r\n".utf8))
         resp.append(Data("Content-Type: \(contentType)\r\n".utf8))
+        resp.append(Data("X-Content-Type-Options: nosniff\r\n".utf8))
         resp.append(Data("Content-Length: \(body.utf8.count)\r\n\r\n".utf8))
         resp.append(Data(body.utf8))
         conn.send(content: resp, completion: .contentProcessed { _ in })
