@@ -59,11 +59,12 @@ final class PSEyeServer {
     private let networkQueue = DispatchQueue(label: "pseye.network", qos: .userInitiated)
     private var listener: NWListener?
     private var broadcastTimer: DispatchSourceTimer?
-    /// Default output rate for stream clients (fps). MJPEG has no timestamps:
-    /// pushing every captured frame (125 fps in QVGA mode) makes clients that
-    /// can't decode that fast build up an unbounded TCP queue and lag behind.
-    /// The web page can request /stream?outfps=30 or /stream?outfps=capture.
-    static let defaultOutputFPS: Double = 30
+    /// Default output rate for stream clients (fps). 0 = capture rate
+    /// (unthrottled — send every tick). The 30 fps cap is opt-in via
+    /// /stream?outfps=30; browsers decode the camera rate fine, and the
+    /// unthrottled default was what user-verified working (paced 30 fps
+    /// rendered blank in some browsers for reasons not yet root-caused).
+    static let defaultOutputFPS: Double = 0
     private var captureFPS: Double = 60
     private var camera: OpaquePointer?
     private var captureThread: Thread?
@@ -449,15 +450,15 @@ final class PSEyeServer {
         <body>
         <div class="wrap">
           <h1>🅿️ PS3 Eye Camera <span class="badge" id="statusBadge">connecting…</span></h1>
-          <div class="stage"><img id="stream" src="/stream?outfps=30" alt="live stream"></div>
+          <div class="stage"><img id="stream" src="/stream?outfps=capture" alt="live stream"></div>
           <div class="controls">
             <div class="card">
               <h2>Output rate</h2>
               <select id="fps" onchange="setFps(this.value)">
-                <option value="30">30 fps (default)</option>
-                <option value="capture">Capture fps (no pacing)</option>
+                <option value="capture" selected>Capture fps (default)</option>
+                <option value="30">30 fps (capped)</option>
               </select>
-              <p style="margin:.6rem 0 0;font-size:.8rem;color:#8b949e">30 fps is smoothest for browsers; capture pushes every frame the camera produces.</p>
+              <p style="margin:.6rem 0 0;font-size:.8rem;color:#8b949e">Capture fps pushes every frame the camera produces; the 30 fps cap is for clients that can't keep up (slow decoders, VLC).</p>
             </div>
             <div class="card">
               <h2>Camera</h2>
