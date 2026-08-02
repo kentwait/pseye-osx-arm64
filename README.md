@@ -118,3 +118,11 @@ text and `NOTICE` for the complete attribution list.
   obs-mac-virtualcam (**GPLv2**) — no code copied, attribution in headers.
 - This project's own code: **GPL-2.0-or-later** (the kernel-derived tables
   require GPL; "or later" keeps GPL-3.0 use open).
+
+## About this project
+
+This whole project was written by [me](https://github.com/kentwait) with **DeepSeek V4 Flash** running inside the **Hermes** agent harness (Nous
+Research), all in one long session. I just wanted to make the PS3 Eye camera
+work on my Mac. The full story, including every dead end and wrong turn, is
+in [`chat/BLOG.md`](chat/BLOG.md) with the complete conversation in
+[`chat/thread.censored.md`](chat/thread.censored.md).
