@@ -47,6 +47,11 @@ open ~/Applications/PSEyeCam.app       # 🅿️ menu-bar icon appears
 ### Use it
 
 - Open `http://localhost:8765/` in a browser — live preview page.
+  **Safari note**: don't navigate to `/stream` directly in Safari — it tries
+  to parse the raw multipart stream as a script and floods the console with
+  `SyntaxError: Unexpected token '{'` per frame. The root page (with the
+  `<img>`) is the supported way; Chrome/Firefox handle direct `/stream`
+  navigation fine.
 - **OBS**: add a **Media Source** with URL `http://localhost:8765/stream`
   (set "Use Hardware Decoding When Available" off if black).
 - **VLC**: Media → Open Network Stream → enter `http://localhost:8765/stream`
