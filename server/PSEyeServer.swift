@@ -615,7 +615,7 @@ final class PSEyeServer {
           </div>
           <footer class="footer">
             <div class="fc left"><a href="https://github.com/kentwait/pseye-osx-arm64" target="_blank" rel="noopener">github.com/kentwait/pseye-osx-arm64</a></div>
-            <div class="fc right">Licensed under <a href="https://github.com/kentwait/pseye-osx-arm64/blob/main/LICENSE" target="_blank" rel="noopener">GPL-2.0</a></div>
+            <div class="fc right">Licensed under&nbsp;<a href="https://github.com/kentwait/pseye-osx-arm64/blob/main/LICENSE" target="_blank" rel="noopener">GPL-2.0</a></div>
           </footer>
         </div>
         <script>
