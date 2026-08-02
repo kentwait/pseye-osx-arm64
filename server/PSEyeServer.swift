@@ -517,6 +517,11 @@ final class PSEyeServer {
           .links { margin-top:1rem; font-size:.85rem; color:#8b949e; }
           .links code { background:#21262d; padding:.1rem .4rem; border-radius:.3rem; color:#e6edf3; }
           .links a { color:#58a6ff; }
+          .footer { margin-top:1.5rem; padding-top:.75rem; border-top:1px solid #21262d;
+                    font-size:.8rem; color:#8b949e; display:flex; gap:.6rem; flex-wrap:wrap;
+                    align-items:center; }
+          .footer a { color:#58a6ff; text-decoration:none; }
+          .footer a:hover { text-decoration:underline; }
           .switchrow { display:flex; align-items:center; gap:.8rem; }
           .switchlabel { font-size:.85rem; color:#8b949e; }
           .viewtoggles { margin-left:auto; display:flex; gap:.5rem; }
@@ -603,6 +608,13 @@ final class PSEyeServer {
             Use <code>/stream</code> in OBS (Media Source) or VLC (Open Network Stream). Direct URLs:
             <code>/stream?outfps=30</code>, <code>/stream?outfps=capture</code>.
           </div>
+          <footer class="footer">
+            <span>© 2026 Kent Kawashima</span>
+            <span>·</span>
+            <span>Licensed under <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html" target="_blank" rel="noopener">GPL-2.0-or-later</a></span>
+            <span>·</span>
+            <a href="https://github.com/kentwait/pseye-osx-arm64" target="_blank" rel="noopener">github.com/kentwait/pseye-osx-arm64</a>
+          </footer>
         </div>
         <script>
         var stream = document.getElementById('stream');
