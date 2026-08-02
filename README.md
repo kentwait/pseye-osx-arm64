@@ -13,6 +13,20 @@ on modern macOS (13+ / M-series).
 | **Menu-bar app + MJPEG server** (recommended) | ✅ **Working** — live stream at http://localhost:8765/stream |
 | CMIOExtension system extension | ⛔ Blocked for free Apple ID accounts (see below) |
 
+> **⚠️ What this is, clearly:** this repo contains a **working capture
+> library and a working app** — `PSEyeCam` streams the camera to any browser,
+> VLC, or OBS via MJPEG over HTTP. It is **NOT** (yet) a system extension, so
+> other macOS apps (QuickTime, FaceTime, Zoom, etc.) will **not** list the PS3
+> Eye as a webcam in their device pickers. That "appears everywhere" behavior
+> requires the CMIOExtension system-extension path below, which Apple only
+> allows with a paid Developer ID.
+>
+> **👋 Call for contributors:** if you have a **paid Apple Developer ID
+> ($99/yr)** and would like to make this into a real system extension, your
+> help would be **highly appreciated** — the provider code in `extension/`
+> and the container app in `app/` are already written and waiting for real
+> signing. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the details.
+
 ## The working driver: `PSEyeCam` (menu-bar app + MJPEG server)
 
 Apple's modern camera APIs (CMIOExtension) require either a paid Developer ID
