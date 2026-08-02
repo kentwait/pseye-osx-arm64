@@ -1,7 +1,10 @@
 name: tests
 
 on:
+  # Pushes to feature branches are covered by pull_request (below); the
+  # push trigger covers main only (direct pushes + post-merge verification).
   push:
+    branches: [main]
   pull_request:
 
 concurrency:
