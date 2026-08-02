@@ -367,14 +367,30 @@ final class PSEyeServer {
             }
         }
 
+        // Browsers navigating to /stream directly send Accept: text/html.
+        // WebKit chokes parsing the raw multipart body as a document (its
+        // parser trips on '{' bytes in JPEG data, then crashes the WebContent
+        // process — "The website was reloaded because a problem occurred").
+        // Media players (VLC/OBS/curl) send Accept: */* and <img> elements
+        // send Accept: image/* — those get the raw multipart stream.
+        let requestLower = requestStr.lowercased()
+        let wantsHTML = requestLower.contains("accept: text/html")
+            || requestLower.contains("accept:text/html")
+
         switch path {
         case "/", "/index.html":
             sendHTML(conn)
         case "/stream":
-            // Header must be queued BEFORE the client is added to the
-            // broadcast list, so a capture-thread chunk can never beat it.
-            sendMJPEGHeader(conn)
-            addClient(conn, outputFPS: outputFPS)
+            if wantsHTML {
+                // Browser navigation: serve the viewer page, whose <img>
+                // (Accept: image/*) then fetches the raw multipart stream.
+                sendHTML(conn)
+            } else {
+                // Header must be queued BEFORE the client is added to the
+                // broadcast list, so a capture-thread chunk can never beat it.
+                sendMJPEGHeader(conn)
+                addClient(conn, outputFPS: outputFPS)
+            }
         case "/snapshot.jpg", "/snapshot":
             sendSnapshot(conn)
         default:
