@@ -521,7 +521,8 @@ final class PSEyeServer {
           .switchlabel { font-size:.85rem; color:#8b949e; }
           .viewtoggles { margin-left:auto; display:flex; gap:.5rem; }
           .togglebtn { background:#21262d; color:#9ca3af; border:1px solid #374151; border-radius:.4rem;
-                       padding:.3rem .7rem; font-size:.8rem; cursor:pointer; transition:background .15s,color .15s; }
+                       padding:.3rem .65rem; font-size:1.05rem; line-height:1; cursor:pointer;
+                       transition:background .15s,color .15s; }
           .togglebtn:hover { border-color:#58a6ff; }
           .togglebtn.on { background:#1f6feb; color:#fff; border-color:#388bfd; }
           .switch { position:relative; display:inline-block; width:44px; height:24px; flex:0 0 auto; }
@@ -538,8 +539,8 @@ final class PSEyeServer {
           <h1>
             <span style="display:flex;align-items:center;gap:.5rem">🅿️ PS3 Eye Camera <span class="badge" id="statusBadge">connecting…</span></span>
             <span class="viewtoggles">
-              <button type="button" id="btnFill" class="togglebtn">Fill</button>
-              <button type="button" id="btnFlip" class="togglebtn">Mirror</button>
+              <button type="button" id="btnFill" class="togglebtn" title="Fill the frame (stretch to stage)" aria-label="Fill the frame">⛶</button>
+              <button type="button" id="btnFlip" class="togglebtn" title="Mirror (flip horizontally)" aria-label="Mirror">⬌</button>
             </span>
           </h1>
           <div class="stage">
