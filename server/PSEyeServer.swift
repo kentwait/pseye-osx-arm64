@@ -593,7 +593,7 @@ final class PSEyeServer {
                   <span class="slider"></span>
                 </label>
               </div>
-              <p style="margin:.6rem 0 0;font-size:.7rem;color:#8b949e">Full capture rate by default — cap limits output to 30 fps.</p>
+              <p style="margin:.6rem 0 0;font-size:.7rem;color:#8b949e">By default the stream runs at the camera's full capture rate. Turning on the cap limits output to 30 fps for clients that can't keep up.</p>
             </div>
             <div class="card">
               <h2>Camera</h2>
