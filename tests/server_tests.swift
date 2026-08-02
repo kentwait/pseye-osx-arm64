@@ -21,6 +21,8 @@ import UniformTypeIdentifiers
 @_silgen_name("pseye_test_init_h")      func test_init_h() -> UInt32
 @_silgen_name("pseye_test_init_fps")    func test_init_fps() -> UInt32
 @_silgen_name("pseye_test_reset")       func test_reset()
+@_silgen_name("pseye_test_set_grab_returns") func test_set_grab_returns(_ v: Int32)
+@_silgen_name("pseye_test_set_open_succeeds") func test_set_open_succeeds(_ v: Int32)
 
 // MARK: - Tiny test framework
 
@@ -481,6 +483,60 @@ func testRestartAndStop() {
     check("port closed after stop", afterStop == nil || afterStop?.status == 0)
 }
 
+func testNoFrameStartup() {
+    section("integration: camera that never delivers a frame (start must fail cleanly)")
+    let server = PSEyeServer()
+    server.port = testPort
+    test_reset()
+    test_set_grab_returns(0) // simulate dead camera: grab always fails
+    let started = server.start()
+    check("start() returns false when no frames within 3s", started == false)
+    // the capture thread must be joined + camera closed cleanly (no leak,
+    // no SIGABRT from racing pseye_stop against a live libusb grab)
+    check("camera closed after failed start", test_close_count() >= 1, "close=\(test_close_count())")
+    check("camera stopped after failed start", test_stop_count() >= 1, "stop=\(test_stop_count())")
+    check("server not running", server.running == false)
+    // and it must be able to start fresh afterwards (stub back to healthy)
+    test_set_grab_returns(1)
+    let second = server.start()
+    check("start() works again after recovery", second == true)
+    if server.running { server.stop() }
+    Thread.sleep(forTimeInterval: 0.3)
+}
+
+func testRestartFailure() {
+    section("integration: restart with camera unplugged (fallback to stopped)")
+    let server = PSEyeServer()
+    server.port = testPort
+    test_reset()
+    guard server.start() else { check("server start", false); return }
+    Thread.sleep(forTimeInterval: 0.5)
+    check("running before unplug", server.running == true)
+
+    // Simulate the camera being unplugged: next pseye_open fails.
+    test_set_open_succeeds(0)
+    let restarted = server.restart()
+    check("restart() returns false when camera gone", restarted == false)
+    check("server marked stopped after failed restart", server.running == false)
+
+    // The listener must survive (page shows 'stopped', not connection-refused).
+    Thread.sleep(forTimeInterval: 0.3)
+    if let r = httpGet(testPort, path: "/status.json"),
+       let json = try? JSONSerialization.jsonObject(with: r.body) as? [String: Any] {
+        check("status.json still reachable after failed restart", r.status == 200)
+        check("status.json reports running:false", json["running"] as? Bool == false)
+    } else {
+        check("status.json after failed restart", false)
+    }
+
+    // Recovery: camera re-plugged, start works again.
+    test_set_open_succeeds(1)
+    let second = server.start()
+    check("start() works after re-plug", second == true)
+    if server.running { server.stop() }
+    Thread.sleep(forTimeInterval: 0.3)
+}
+
 // MARK: - Main
 
 @main
@@ -495,6 +551,8 @@ struct TestRunner {
         testStream()
         testConnectionClose()
         testRestartAndStop()
+        testNoFrameStartup()
+        testRestartFailure()
         print("\n===================================================")
         print("\(passes) passed, \(failures) failed")
         exit(failures == 0 ? 0 : 1)

@@ -24,7 +24,9 @@ static int    g_open_count = 0;
 static int    g_stop_count = 0;
 static int    g_close_count = 0;
 static int    g_led_on = 0;        /* -1 = unset */
-static bool   g_grabbed = false;   /* at least one frame delivered */
+static bool g_grabbed = false;   /* at least one frame delivered */
+static bool g_grab_returns = true; /* false = simulate dead camera (no frames) */
+static bool g_open_succeeds = true; /* false = simulate camera unplugged */
 static uint32_t g_init_w = 0, g_init_h = 0, g_init_fps = 0;
 
 int pseye_test_open_count(void)  { return g_open_count; }
@@ -42,8 +44,12 @@ void pseye_test_reset(void) {
     g_close_count = 0;
     g_led_on = -1;
     g_grabbed = false;
+    g_grab_returns = true;
     g_init_w = g_init_h = g_init_fps = 0;
 }
+
+void pseye_test_set_grab_returns(int v) { g_grab_returns = (v != 0); }
+void pseye_test_set_open_succeeds(int v) { g_open_succeeds = (v != 0); }
 
 /* --- pseye_* API (as declared in pseye_bridge.swift) --- */
 
@@ -53,6 +59,7 @@ int32_t pseye_count(void) {
 
 void *pseye_open(int32_t index) {
     (void)index;
+    if (!g_open_succeeds) return NULL; /* camera unplugged */
     g_open_count++;
     return (void *)0x1; /* any non-NULL token */
 }
@@ -92,7 +99,7 @@ bool pseye_grab_rgb(void *cam, uint8_t *rgb, uint32_t timeoutMs) {
         }
     }
     g_grabbed = true;
-    return true;
+    return g_grab_returns;
 }
 
 uint32_t pseye_width(void *cam) {

@@ -208,6 +208,18 @@ final class PSEyeServer {
         frameLock.unlock()
         if !firstFrameReady {
             report("start: no frame within 3s — camera stream not delivering")
+            // The capture thread may still be blocked inside pseye_grab_rgb
+            // (250 ms grab timeout). Stop the thread FIRST, then tear down
+            // the camera — calling pseye_stop while the thread is inside
+            // libusb races libusb_cancel_transfer and aborts (SIGABRT).
+            stopRequested = true
+            if let t = captureThread {
+                let deadline = Date().addingTimeInterval(2.0)
+                while t.isExecuting && Date() < deadline {
+                    Thread.sleep(forTimeInterval: 0.05)
+                }
+                captureThread = nil
+            }
             pseye_stop(cam)
             pseye_close(cam)
             camera = nil
