@@ -49,12 +49,15 @@ open ~/Applications/PSEyeCam.app       # 🅿️ menu-bar icon appears
 ### Tests
 
 ```sh
-./tests/run_tests.sh       # server suite: real server + stub camera, no hardware
-./tests/smoke_app.sh       # builds PSEyeCam and verifies the app bundle
+make test                     # canonical: server suite + app smoke (no hardware)
+# or individually:
+./tests/run_tests.sh          # server suite: real server + stub camera
+./tests/smoke_app.sh          # builds PSEyeCam and verifies the app bundle
 ```
 
-Both run automatically on every push and pull request via GitHub Actions
-(`.github/workflows/tests.yml`) — no PS3 Eye plugged in required.
+`make test` runs on every push and pull request via GitHub Actions
+(`.github/workflows/tests.yml`) — no PS3 Eye plugged in required. (The smoke
+step needs Homebrew libusb; the server suite alone does not.)
 
 The suite compiles the real server code against a deterministic stub camera
 (`tests/stub_camera.c`) — no hardware, no libusb — and covers the HTTP surface:

@@ -18,10 +18,8 @@ jobs:
       - name: Install libusb (needed only for the app smoke build)
         run: brew install libusb
 
+      # Canonical entry point: make test = server suite + app smoke build.
       # The server suite compiles the real server against the stub camera —
       # no PS3 Eye hardware, no libusb required (that's the point of tests/).
-      - name: Run server test suite (stub camera)
-        run: ./tests/run_tests.sh
-
-      - name: Smoke-build the PSEyeCam app bundle
-        run: ./tests/smoke_app.sh
+      - name: Run make test (server suite + app smoke)
+        run: make test

@@ -67,9 +67,10 @@ chat/                     process narrative + redacted session log
 
 ## Testing
 
-- **No-hardware suite (runs in CI on every push/PR)**: `./tests/run_tests.sh`
-  (server against the stub camera) and `./tests/smoke_app.sh` (app bundle
-  build + codesign + plist). Neither needs a PS3 Eye — keep them green.
+- **No-hardware suite (runs in CI on every push/PR)**: `make test` runs
+  `./tests/run_tests.sh` (server against the stub camera) and
+  `./tests/smoke_app.sh` (app bundle build + codesign + plist). Neither
+  needs a PS3 Eye — keep it green.
 - **Camera is exclusive**: `pkill -f PSEyeCam` before running CLI/harness
   tests, or they fail with a plain start error (device contention, not a
   crash).
