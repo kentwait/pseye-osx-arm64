@@ -15,6 +15,7 @@ mkdir -p "$BUILD"
 echo "==> Compiling test binary (real server + stub camera)"
 swiftc -O \
     "$ROOT/server/PSEyeServer.swift" \
+    "$ROOT/server/PageHTML.swift" \
     "$ROOT/tests/server_tests.swift" \
     "$ROOT/extension/Sources/pseye_bridge.swift" \
     "$ROOT/tests/stub_camera.c" \

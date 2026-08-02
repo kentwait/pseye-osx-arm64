@@ -54,7 +54,9 @@ src/ps3eye.{h,cpp}        capture library (OV534+OV7720 protocol, libusb)
 src/main.cpp              CLI: list / snap / bench
 extension/pseye_capi.{h,cpp}  C shim so Swift can drive the C++ library
 server/PSEyeServer.swift  capture thread + HTTP MJPEG server (Swift)
+server/PageHTML.swift     root-page HTML/CSS/JS (served verbatim at /)
 server/main.swift         menu-bar app (NSStatusItem)
+tests/                    stub-camera server suite + app smoke test (no hardware)
 extension/Sources/        CMIOExtension provider (future paid-account path)
 app/                      system-extension container app (same)
 dal/                      classic DAL plugin (abandoned; macOS 12.3+ deprecated)
@@ -65,6 +67,10 @@ chat/                     process narrative + redacted session log
 
 ## Testing
 
+- **No-hardware suite (runs in CI on every push/PR)**: `make test` runs
+  `./tests/run_tests.sh` (server against the stub camera) and
+  `./tests/smoke_app.sh` (app bundle build + codesign + plist). Neither
+  needs a PS3 Eye — keep it green.
 - **Camera is exclusive**: `pkill -f PSEyeCam` before running CLI/harness
   tests, or they fail with a plain start error (device contention, not a
   crash).
@@ -84,8 +90,10 @@ chat/                     process narrative + redacted session log
 - Don't reformat unrelated code; keep commits focused.
 - Update `README.md` for user-visible changes; add attribution to `NOTICE`
   when you bring in third-party code.
-- Test on hardware before opening a PR — there's no CI with a PS3 Eye plugged
-  in, so a "works on my machine" note with actual fps numbers is the norm.
+- Test on hardware before opening a PR — CI runs only the no-hardware suite
+  (stub camera + smoke build), so hardware-dependent changes still need a
+  real-camera check; a "works on my machine" note with actual fps numbers is
+  the norm.
 
 ## Licensing
 

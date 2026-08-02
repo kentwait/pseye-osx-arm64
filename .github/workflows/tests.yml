@@ -1,0 +1,28 @@
+name: tests
+
+on:
+  # Pushes to feature branches are covered by pull_request (below); the
+  # push trigger covers main only (direct pushes + post-merge verification).
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libusb (needed only for the app smoke build)
+        run: brew install libusb
+
+      # Canonical entry point: make test = server suite + app smoke build.
+      # The server suite compiles the real server against the stub camera —
+      # no PS3 Eye hardware, no libusb required (that's the point of tests/).
+      - name: Run make test (server suite + app smoke)
+        run: make test
