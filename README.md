@@ -15,7 +15,7 @@ on modern macOS (13+ / M-series).
 | **Menu-bar app + MJPEG server** (recommended) | ✅ **Working** — live stream at http://localhost:8765/stream |
 | CMIOExtension system extension | ⛔ Blocked for free Apple ID accounts (see below) |
 
-> **⚠️ What this is, clearly:** this repo contains a **working capture
+> **⚠️ TL;DR:** this repo contains a **working capture
 > library and a working app** — `PSEyeCam` streams the camera to any browser,
 > VLC, or OBS via MJPEG over HTTP. It is **NOT** (yet) a system extension, so
 > other macOS apps (QuickTime, FaceTime, Zoom, etc.) will **not** list the PS3
